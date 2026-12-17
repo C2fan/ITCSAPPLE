@@ -48,6 +48,9 @@ elif sys.argv[1] == "zertweg":
             n += 1; print("Widerrufen:", a.get("name"), "/", a.get("displayName"), "/", a.get("expirationDate"))
     print(n, "von", len(d.get("data", [])), "Entwicklungs-Zertifikaten widerrufen")
 elif sys.argv[1] == "app":
-    d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=1")
-    if d.get("data"): print(d["data"][0]["id"])   # Apple-ID der App (Zahl) – für den Upload
-    sys.exit(0 if d.get("data") else 2)
+    d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=50")
+    genau = [a for a in d.get("data", []) if a["attributes"].get("bundleId") == sys.argv[2]]   # nur exakt diese Bundle-ID (nicht z. B. „….widget“)
+    for a in d.get("data", []):
+        if a not in genau: print("Hinweis: App „%s“ hat die Bundle-ID %s – passt nicht" % (a["attributes"].get("name"), a["attributes"].get("bundleId")), file=sys.stderr)
+    if genau: print(genau[0]["id"])   # Apple-ID der App (Zahl) – für den Upload
+    sys.exit(0 if genau else 2)

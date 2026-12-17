@@ -33,6 +33,13 @@ jobs:
           git fetch --tags --force >/dev/null 2>&1 || true
           L=$(git tag -l 'tf-*' --sort=-v:refname | head -1)
           if [ -n "$L" ] && [ -z "$(git diff --name-only "$L" HEAD)" ]; then echo "Nichts geändert seit $L – kein Nacht-Build."; echo "## Nacht-Build: nichts geändert seit $L" >> $GITHUB_STEP_SUMMARY; echo "NICHTS=1" >> $GITHUB_ENV; fi
+      - name: Xcode 26 wählen
+        if: env.NICHTS != '1'
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$X" ]; then echo "## Auf diesem Rechner gibt es kein Xcode 26 – Apple verlangt es für TestFlight. In ios.yml runs-on auf macos-26 ändern." >> $GITHUB_STEP_SUMMARY; exit 1; fi
+          sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
       - name: Dateien ordnen
         if: env.NICHTS != '1'
         run: |
@@ -86,6 +93,7 @@ jobs:
             <key>destination</key><string>export</string>
             <key>teamID</key><string>$TEAM_ID</string>
             <key>signingStyle</key><string>automatic</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
             <key>uploadSymbols</key><true/>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
@@ -106,6 +114,7 @@ jobs:
               echo "- ❌ **$k**: Signieren für TestFlight fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -iE "error|fail" exp-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat exp-$k.log >> build.log; fehler=1; continue
             fi
             IPA=$(ls out/$k/*.ipa | head -1)
+            rm -rf chk && mkdir chk && (cd chk && unzip -q "../$IPA") && echo "Signatur:" && codesign -dvv chk/Payload/*.app 2>&1 | grep -E "Authority|TeamIdentifier" || true
             # … dann mit Apples Upload-Werkzeug hochladen (mehrere Versuche – direkt nach dem Anlegen der App braucht Apple manchmal ein paar Minuten)
             hoch=0
             for v in 1 2 3; do
