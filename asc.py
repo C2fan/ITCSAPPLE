@@ -47,6 +47,21 @@ elif sys.argv[1] == "zertweg":
         else:
             n += 1; print("Widerrufen:", a.get("name"), "/", a.get("displayName"), "/", a.get("expirationDate"))
     print(n, "von", len(d.get("data", [])), "Entwicklungs-Zertifikaten widerrufen")
+elif sys.argv[1] == "status":   # was ist mit den hochgeladenen Builds dieser App passiert?
+    bid = sys.argv[2]
+    d = api("GET", "/v1/apps?filter[bundleId]=" + bid + "&limit=50")
+    apps = [a for a in d.get("data", []) if a["attributes"].get("bundleId") == bid]
+    if not apps: print("- **%s**: keine App in App Store Connect" % bid); sys.exit(0)
+    a = apps[0]; print("- **%s** (%s, Apple-ID %s)" % (a["attributes"].get("name"), bid, a["id"]))
+    b = api("GET", "/v1/builds?filter[app]=" + a["id"] + "&sort=-uploadedDate&limit=8", still=True)
+    L = b.get("data", []) if not b.get("_fehler") else []
+    if not L: print("    - noch kein Build bei Apple angekommen")
+    for x in L:
+        t = x["attributes"]; print("    - Build %s: %s · hochgeladen %s%s" % (t.get("version"), t.get("processingState"), (t.get("uploadedDate") or "")[:16].replace("T", " "), " · abgelaufen" if t.get("expired") else ""))
+    u = api("GET", "/v1/apps/" + a["id"] + "/buildUploads?limit=8", still=True)
+    for x in (u.get("data", []) if not u.get("_fehler") else []):
+        t = x["attributes"]; st = t.get("state") or {}
+        print("    - Upload %s: %s %s" % (t.get("cfBundleVersion"), st.get("state", st) if isinstance(st, dict) else st, "; ".join(str(e.get("description") or e.get("code")) for e in (st.get("errors") or [])) if isinstance(st, dict) else ""))
 elif sys.argv[1] == "app":
     d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=50")
     genau = [a for a in d.get("data", []) if a["attributes"].get("bundleId") == sys.argv[2]]   # nur exakt diese Bundle-ID (nicht z. B. „….widget“)
