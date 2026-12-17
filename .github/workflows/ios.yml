@@ -103,9 +103,17 @@ jobs:
           for k in $APPS; do
             echo "=== $k ==="
             BID=$(awk -v t="  $k:" '$0==t{f=1} f&&/PRODUCT_BUNDLE_IDENTIFIER/{print $2; exit}' project.yml)
-            xcodebuild -project ITCS.xcodeproj -scheme $k -configuration Release -destination 'generic/platform=iOS' -archivePath build/$k.xcarchive archive $AUTH \
-              DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="Apple Development" \
-              CURRENT_PROJECT_VERSION=$BN ITCS_REPO=${{ github.repository }} > arch-$k.log 2>&1 || { echo "- ❌ **$k**: Bauen/Signieren fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -E "error:|Error" arch-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat arch-$k.log >> build.log; fehler=1; continue; }
+            # bauen + signieren; beim ersten Mal lädt Xcode die Profile erst während des Bauens – dann kommt manchmal „Build input file cannot be found … .mobileprovision“ → nochmal versuchen
+            gebaut=0
+            for v in 1 2 3; do
+              rm -rf build/$k.xcarchive
+              if xcodebuild -project ITCS.xcodeproj -scheme $k -configuration Release -destination 'generic/platform=iOS' -archivePath build/$k.xcarchive archive $AUTH \
+                DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="Apple Development" \
+                CURRENT_PROJECT_VERSION=$BN ITCS_REPO=${{ github.repository }} > arch-$k.log 2>&1; then gebaut=1; break; fi
+              grep -qE "mobileprovision|Provisioning profile|No profiles for" arch-$k.log || break
+              echo "Versuch $v: Profil noch nicht da – nochmal"; sleep 20
+            done
+            if [ $gebaut != 1 ]; then echo "- ❌ **$k**: Bauen/Signieren fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -E "error:|Error" arch-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat arch-$k.log >> build.log; fehler=1; continue; fi
             if ! AID=$(ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py app "$BID"); then
               echo "- ⚠️ **$k**: In App Store Connect gibt es noch keine App mit der Bundle-ID \`$BID\`. Dort unter „Apps → + → Neue App“ anlegen (Bundle-ID aus der Liste wählen), dann hier neu starten." >> $GITHUB_STEP_SUMMARY; fehler=1; continue
             fi
