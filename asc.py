@@ -49,4 +49,5 @@ elif sys.argv[1] == "zertweg":
     print(n, "von", len(d.get("data", [])), "Entwicklungs-Zertifikaten widerrufen")
 elif sys.argv[1] == "app":
     d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=1")
+    if d.get("data"): print(d["data"][0]["id"])   # Apple-ID der App (Zahl) – für den Upload
     sys.exit(0 if d.get("data") else 2)
