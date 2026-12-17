@@ -76,14 +76,14 @@ jobs:
         if: env.MODUS == 'testflight' && env.NICHTS != '1'
         run: |
           set -o pipefail
-          KP="$RUNNER_TEMP/AuthKey.p8"; AUTH="-allowProvisioningUpdates -authenticationKeyPath $KP -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          KP="$RUNNER_TEMP/AuthKey.p8"; mkdir -p ~/.appstoreconnect/private_keys; cp "$KP" ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8; AUTH="-allowProvisioningUpdates -authenticationKeyPath $KP -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
           BN=$(( ${{ github.run_number }} + 100 ))
           cat > ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>export</string>
             <key>teamID</key><string>$TEAM_ID</string>
             <key>signingStyle</key><string>automatic</string>
             <key>uploadSymbols</key><true/>
@@ -101,10 +101,22 @@ jobs:
             if ! ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py app "$BID"; then
               echo "- ⚠️ **$k**: In App Store Connect gibt es noch keine App mit der Bundle-ID \`$BID\`. Dort unter „Apps → + → Neue App“ anlegen (Bundle-ID aus der Liste wählen), dann hier neu starten." >> $GITHUB_STEP_SUMMARY; fehler=1; continue
             fi
-            xcodebuild -exportArchive -archivePath build/$k.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath out/$k $AUTH > up-$k.log 2>&1 \
-              && { echo "- ✅ **$k** ist hochgeladen – in ca. 10–30 Min. in TestFlight" >> $GITHUB_STEP_SUMMARY; ok="$ok $k"; } \
-              || { echo "- ❌ **$k**: Hochladen fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -iE "error|fail" up-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat up-$k.log >> build.log; fehler=1; }
+            # erst die fertige, für den App Store signierte .ipa erzeugen …
+            if ! xcodebuild -exportArchive -archivePath build/$k.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath out/$k $AUTH > exp-$k.log 2>&1; then
+              echo "- ❌ **$k**: Signieren für TestFlight fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -iE "error|fail" exp-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat exp-$k.log >> build.log; fehler=1; continue
+            fi
+            IPA=$(ls out/$k/*.ipa | head -1)
+            # … dann mit Apples Upload-Werkzeug hochladen (mehrere Versuche – direkt nach dem Anlegen der App braucht Apple manchmal ein paar Minuten)
+            hoch=0
+            for v in 1 2 3; do
+              if xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > up-$k.log 2>&1; then hoch=1; break; fi
+              echo "Versuch $v fehlgeschlagen:"; tail -20 up-$k.log; sleep 60
+            done
+            if [ $hoch = 1 ]; then echo "- ✅ **$k** ist hochgeladen – in ca. 10–30 Min. in TestFlight" >> $GITHUB_STEP_SUMMARY; ok="$ok $k"
+            else echo "- ❌ **$k**: Hochladen fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -iE "error|fail|ERROR ITMS|message" up-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat up-$k.log >> build.log; fehler=1; fi
           done
+          echo "================ Ergebnis (auch in der Zusammenfassung) ================"; cat "$GITHUB_STEP_SUMMARY" || true
+          for f in arch-*.log exp-*.log up-*.log; do [ -f "$f" ] && { echo "---- $f (Fehlerzeilen) ----"; grep -E "error:|Error|FAILED|failed" "$f" | head -25 || true; }; done
           if [ -n "$ok" ]; then   # 867: Merker für den Update-Hinweis in den Apps
             GH_TOKEN=${{ github.token }} gh release create "tf-$BN" --target "${{ github.sha }}" --title "TestFlight-Build $BN" --notes "$(echo $ok)" || echo "Release konnte nicht angelegt werden"
           fi
