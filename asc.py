@@ -14,7 +14,7 @@ def token():
                       KEY, algorithm="ES256", headers={"kid": KID, "typ": "JWT"})
 
 
-def api(method, path, body=None):
+def api(method, path, body=None, still=False):
     req = urllib.request.Request("https://api.appstoreconnect.apple.com" + path, method=method,
                                  data=json.dumps(body).encode() if body else None,
                                  headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
@@ -23,7 +23,9 @@ def api(method, path, body=None):
             b = r.read()
             return json.loads(b) if b else {}
     except urllib.error.HTTPError as e:
-        print("App-Store-Connect-Fehler", e.code, e.read().decode()[:800]); sys.exit(1)
+        t = e.read().decode()[:800]
+        if still: return {"_fehler": e.code, "_text": t}
+        print("App-Store-Connect-Fehler", e.code, t); sys.exit(1)
 
 
 if sys.argv[1] == "geraet":
@@ -36,11 +38,15 @@ if sys.argv[1] == "geraet":
         print("Platzhalter-Gerät eingetragen:", udid)
 elif sys.argv[1] == "zertweg":
     d = api("GET", "/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200")
+    n = 0
     for c in d.get("data", []):
         a = c["attributes"]
-        print("Widerrufe Entwicklungs-Zertifikat:", a.get("name"), "/", a.get("displayName"), "/", a.get("expirationDate"))
-        api("DELETE", "/v1/certificates/" + c["id"])
-    print(len(d.get("data", [])), "widerrufen")
+        r = api("DELETE", "/v1/certificates/" + c["id"], still=True)
+        if r.get("_fehler"):   # z. B. Sideloadly-Zertifikat: darf nur der Apple-Support widerrufen → in Ruhe lassen
+            print("Bleibt (nicht per API widerrufbar):", a.get("name"), "/", a.get("displayName"))
+        else:
+            n += 1; print("Widerrufen:", a.get("name"), "/", a.get("displayName"), "/", a.get("expirationDate"))
+    print(n, "von", len(d.get("data", [])), "Entwicklungs-Zertifikaten widerrufen")
 elif sys.argv[1] == "app":
     d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=1")
     sys.exit(0 if d.get("data") else 2)
