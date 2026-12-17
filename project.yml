@@ -342,8 +342,8 @@ targets:
     entitlements:
       path: leitstelle.entitlements
       properties:
-        com.apple.security.application-groups:
-        - group.de.ibiscontroll.itcs
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: leitstelle_widget
       embed: true
@@ -371,8 +371,8 @@ targets:
     entitlements:
       path: leitstelle_widget.entitlements
       properties:
-        com.apple.security.application-groups:
-        - group.de.ibiscontroll.itcs
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
   fas:
     type: application
     platform: iOS
@@ -389,8 +389,8 @@ targets:
     entitlements:
       path: fas.entitlements
       properties:
-        com.apple.security.application-groups:
-        - group.de.ibiscontroll.itcs
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: fas_widget
       embed: true
@@ -418,8 +418,8 @@ targets:
     entitlements:
       path: fas_widget.entitlements
       properties:
-        com.apple.security.application-groups:
-        - group.de.ibiscontroll.itcs
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
   karte:
     type: application
     platform: iOS

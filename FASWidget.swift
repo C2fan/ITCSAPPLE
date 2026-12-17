@@ -52,7 +52,7 @@ struct WZeile: Hashable { let n: String; let col: String; let d: String; let zei
 struct WEintrag: TimelineEntry { let date: Date; let halt: String; let zeilen: [WZeile]; let hinweis: String? }
 
 func wLaden() -> WDaten? {
-    guard let d = UserDefaults(suiteName: W_GROUP)?.data(forKey: "fasWidget") else { return nil }
+    guard let d = Ablage.lesen("fasWidget") else { return nil }
     return try? JSONDecoder().decode(WDaten.self, from: d)
 }
 
@@ -226,7 +226,7 @@ struct LProvider: TimelineProvider {
         Task { let e = await laden(); completion(Timeline(entries: [e], policy: .after(Date().addingTimeInterval(5 * 60)))) }
     }
     func laden() async -> LEintrag {
-        guard let raw = UserDefaults(suiteName: W_GROUP)?.data(forKey: "lageW"), let v = try? JSONDecoder().decode(LVerbindung.self, from: raw) else {
+        guard let raw = Ablage.lesen("lageW"), let v = try? JSONDecoder().decode(LVerbindung.self, from: raw) else {
             return LEintrag(date: Date(), d: nil, fehler: "In der Leitstellen-App: Werkzeuge → „iPhone-Widget Lage“ → Verbinden")
         }
         guard var u = URLComponents(string: v.api) else { return LEintrag(date: Date(), d: nil, fehler: "Adresse fehlt") }

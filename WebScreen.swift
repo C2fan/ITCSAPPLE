@@ -361,7 +361,7 @@ func kodiert(_ s: String) -> String { var a = CharacterSet.alphanumerics; a.inse
 // Die Seite schickt die Abfahrten der Widget-Haltestelle (nächste Stunden) → in die App-Gruppe, Widget neu zeichnen
 func widgetSpeichern(_ body: Any, erzwingen: Bool = false) {
     guard JSONSerialization.isValidJSONObject(body), let d = try? JSONSerialization.data(withJSONObject: body) else { return }
-    UserDefaults(suiteName: APP_GROUP)?.set(d, forKey: "fasWidget")
+    Ablage.setzen(d, "fasWidget")
     let h = ((body as? [String: Any])?["halt"] as? String) ?? ""
     if erzwingen || h != widgetHalt || Date().timeIntervalSince(widgetLetzt) > 5 * 60 {
         widgetHalt = h; widgetLetzt = Date(); WidgetCenter.shared.reloadAllTimelines()
@@ -370,9 +370,8 @@ func widgetSpeichern(_ body: Any, erzwingen: Bool = false) {
 
 // 862: Verbindung des Lage-Widgets (Schlüssel aus der Leitstelle) in die App-Gruppe
 func lageSpeichern(_ body: Any) {
-    let ud = UserDefaults(suiteName: APP_GROUP)
-    if let j = body as? [String: Any], j["weg"] != nil { ud?.removeObject(forKey: "lageW") }
-    else if JSONSerialization.isValidJSONObject(body), let d = try? JSONSerialization.data(withJSONObject: body) { ud?.set(d, forKey: "lageW") }
+    if let j = body as? [String: Any], j["weg"] != nil { Ablage.setzen(nil, "lageW") }
+    else if JSONSerialization.isValidJSONObject(body), let d = try? JSONSerialization.data(withJSONObject: body) { Ablage.setzen(d, "lageW") }
     WidgetCenter.shared.reloadAllTimelines()
 }
 

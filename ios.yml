@@ -40,7 +40,7 @@ jobs:
           mkdir -p Sources WidgetSources
           find . -name '*.swift' -not -name 'FASWidget.swift' -not -path './.git/*' -not -path './Sources/*' -not -path './WidgetSources/*' -exec cp {} Sources/ \;
           W=$(find . -name 'FASWidget.swift' -not -path './.git/*' -not -path './WidgetSources/*' | head -1); [ -n "$W" ] && cp "$W" WidgetSources/
-          cp Sources/LiveAttribute.swift WidgetSources/
+          cp Sources/LiveAttribute.swift Sources/Gemeinsam.swift WidgetSources/
           PV=$(find . -name 'PrivacyInfo.xcprivacy' -not -path './.git/*' -not -path './Sources/*' -not -path './WidgetSources/*' | head -1); cp "$PV" Sources/; cp "$PV" WidgetSources/
           for f in Info.plist WidgetInfo.plist project.yml asc.py; do
             P=$(find . -name "$f" -not -path './.git/*' -not -path './Sources/*' -not -path './build/*' | head -1); [ -n "$P" ] && [ "$P" != "./$f" ] && cp "$P" "$f"

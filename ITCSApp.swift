@@ -86,7 +86,7 @@ final class WidgetHelfer: NSObject, WKScriptMessageHandler {
         try? BGTaskScheduler.shared.submit(r)
     }
     private func halt() -> String? {
-        guard let d = UserDefaults(suiteName: APP_GROUP)?.data(forKey: "fasWidget"),
+        guard let d = Ablage.lesen("fasWidget"),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let h = j["halt"] as? String, !h.isEmpty else { return nil }
         return h
     }
