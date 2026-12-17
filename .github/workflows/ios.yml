@@ -77,7 +77,7 @@ jobs:
         run: |
           set -o pipefail
           KP="$RUNNER_TEMP/AuthKey.p8"; mkdir -p ~/.appstoreconnect/private_keys; cp "$KP" ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8; AUTH="-allowProvisioningUpdates -authenticationKeyPath $KP -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
-          BN=$(( ${{ github.run_number }} + 100 ))
+          BN=$(( ${{ github.run_number }} + 100 )); MV=$(awk -F"'" '/MARKETING_VERSION/{print $2; exit}' project.yml); [ -z "$MV" ] && MV=1.0
           cat > ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -98,7 +98,7 @@ jobs:
             xcodebuild -project ITCS.xcodeproj -scheme $k -configuration Release -destination 'generic/platform=iOS' -archivePath build/$k.xcarchive archive $AUTH \
               DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="Apple Development" \
               CURRENT_PROJECT_VERSION=$BN ITCS_REPO=${{ github.repository }} > arch-$k.log 2>&1 || { echo "- ❌ **$k**: Bauen/Signieren fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -E "error:|Error" arch-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat arch-$k.log >> build.log; fehler=1; continue; }
-            if ! ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py app "$BID"; then
+            if ! AID=$(ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py app "$BID"); then
               echo "- ⚠️ **$k**: In App Store Connect gibt es noch keine App mit der Bundle-ID \`$BID\`. Dort unter „Apps → + → Neue App“ anlegen (Bundle-ID aus der Liste wählen), dann hier neu starten." >> $GITHUB_STEP_SUMMARY; fehler=1; continue
             fi
             # erst die fertige, für den App Store signierte .ipa erzeugen …
@@ -109,7 +109,9 @@ jobs:
             # … dann mit Apples Upload-Werkzeug hochladen (mehrere Versuche – direkt nach dem Anlegen der App braucht Apple manchmal ein paar Minuten)
             hoch=0
             for v in 1 2 3; do
-              if xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > up-$k.log 2>&1; then hoch=1; break; fi
+              # direkt mit der Apple-ID der App hochladen (sucht die App nicht erst selbst – das schlug fehl: „No suitable application records“)
+              if xcrun altool --upload-package "$IPA" -t ios --apple-id "$AID" --bundle-id "$BID" --bundle-version "$BN" --bundle-short-version-string "$MV" \
+                   --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > up-$k.log 2>&1; then hoch=1; break; fi
               echo "Versuch $v fehlgeschlagen:"; tail -20 up-$k.log; sleep 60
             done
             if [ $hoch = 1 ]; then echo "- ✅ **$k** ist hochgeladen – in ca. 10–30 Min. in TestFlight" >> $GITHUB_STEP_SUMMARY; ok="$ok $k"
