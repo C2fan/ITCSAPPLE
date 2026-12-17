@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Kleine Helfer für die App-Store-Connect-API (läuft nur in GitHub Actions).
 #   asc.py geraet      → stellt sicher, dass im Konto ein Gerät eingetragen ist (Xcode braucht das zum Signieren)
+#   asc.py zertweg     → alte Entwicklungs-Zertifikate der Build-Rechner widerrufen (jeder GitHub-Rechner ist neu und hat deren Schlüssel nicht)
 #   asc.py app <id>    → prüft, ob es in App Store Connect schon eine App mit dieser Bundle-ID gibt (Exit 0 = ja, 2 = nein)
 import json, os, random, sys, time, urllib.request, urllib.error
 import jwt  # pip install pyjwt cryptography
@@ -19,7 +20,8 @@ def api(method, path, body=None):
                                  headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read() or b"{}")
+            b = r.read()
+            return json.loads(b) if b else {}
     except urllib.error.HTTPError as e:
         print("App-Store-Connect-Fehler", e.code, e.read().decode()[:800]); sys.exit(1)
 
@@ -32,6 +34,13 @@ if sys.argv[1] == "geraet":
         udid = "00008110-" + "".join(random.choice("0123456789ABCDEF") for _ in range(16))
         api("POST", "/v1/devices", {"data": {"type": "devices", "attributes": {"name": "ITCS-Build (Platzhalter)", "platform": "IOS", "udid": udid}}})
         print("Platzhalter-Gerät eingetragen:", udid)
+elif sys.argv[1] == "zertweg":
+    d = api("GET", "/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200")
+    for c in d.get("data", []):
+        a = c["attributes"]
+        print("Widerrufe Entwicklungs-Zertifikat:", a.get("name"), "/", a.get("displayName"), "/", a.get("expirationDate"))
+        api("DELETE", "/v1/certificates/" + c["id"])
+    print(len(d.get("data", [])), "widerrufen")
 elif sys.argv[1] == "app":
     d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=1")
     sys.exit(0 if d.get("data") else 2)

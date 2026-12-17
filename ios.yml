@@ -71,6 +71,7 @@ jobs:
           grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/AuthKey.p8" || { echo "## ASC_KEY ist kein gültiger Schlüssel (der ganze Inhalt der .p8-Datei inkl. BEGIN/END-Zeilen gehört hinein)" >> $GITHUB_STEP_SUMMARY; exit 1; }
           python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q pyjwt cryptography
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py geraet
+          ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py zertweg
       - name: Signieren und zu TestFlight hochladen
         if: env.MODUS == 'testflight' && env.NICHTS != '1'
         run: |
