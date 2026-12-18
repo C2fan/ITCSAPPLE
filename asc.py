@@ -116,6 +116,36 @@ elif sys.argv[1] == "hochladen":   # eigener Upload über die neue API – altoo
         if isinstance(st, dict) and st.get("state") in ("COMPLETE", "FAILED"):
             if st.get("state") == "FAILED": sys.exit(3)
             break
+elif sys.argv[1] == "vertzert":   # eigenes Verteilungs-Zertifikat + App-Store-Profile für dieses Bauen anlegen (Xcode signiert sonst in der Cloud)
+    import base64, subprocess
+    ordner, bids = sys.argv[2], sys.argv[3:]
+    os.makedirs(ordner, exist_ok=True)
+    k, c = os.path.join(ordner, "key.pem"), os.path.join(ordner, "csr.pem")
+    wf = os.path.join(ordner, "weg.txt"); weg = open(wf).read().split() if os.path.exists(wf) else []
+    if os.path.exists(os.path.join(ordner, "cid.txt")):   # schon in diesem Lauf angelegt (nächste App) → wiederverwenden
+        cid = open(os.path.join(ordner, "cid.txt")).read().strip(); print("Zertifikat wiederverwendet", cid)
+    else:
+        subprocess.run(["openssl", "genrsa", "-out", k, "2048"], check=True, capture_output=True)
+        subprocess.run(["openssl", "req", "-new", "-key", k, "-out", c, "-subj", "/CN=ITCS Build/C=DE"], check=True, capture_output=True)
+        r = api("POST", "/v1/certificates", {"data": {"type": "certificates", "attributes": {"csrContent": open(c).read(), "certificateType": "DISTRIBUTION"}}}, still=True)
+        if r.get("_fehler"):
+            print("Zertifikat anlegen ging nicht:", r.get("_fehler"), r.get("_text")); sys.exit(1)
+        cid = r["data"]["id"]; open(os.path.join(ordner, "cert.cer"), "wb").write(base64.b64decode(r["data"]["attributes"]["certificateContent"]))
+        open(os.path.join(ordner, "cid.txt"), "w").write(cid)
+        weg.append("certificates/" + cid); open(wf, "w").write("\n".join(weg)); print("Zertifikat", cid, r["data"]["attributes"].get("name"))
+    for bid in bids:
+        d = api("GET", "/v1/bundleIds?filter[identifier]=" + bid + "&limit=50")
+        b = [x for x in d.get("data", []) if x["attributes"].get("identifier") == bid]
+        if not b: print("Keine Bundle-ID", bid); continue
+        r = api("POST", "/v1/profiles", {"data": {"type": "profiles", "attributes": {"name": "ITCS Build %s %d" % (bid, int(time.time())), "profileType": "IOS_APP_STORE"},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": b[0]["id"]}}, "certificates": {"data": [{"type": "certificates", "id": cid}]}}}}, still=True)
+        if r.get("_fehler"): print("Profil für", bid, "ging nicht:", r.get("_fehler"), r.get("_text")); continue
+        open(os.path.join(ordner, bid + ".mobileprovision"), "wb").write(base64.b64decode(r["data"]["attributes"]["profileContent"]))
+        weg.append("profiles/" + r["data"]["id"]); print("Profil", bid)
+    open(wf, "w").write("\n".join(weg))
+elif sys.argv[1] == "aufraeumen":   # das für dieses Bauen angelegte Zertifikat + Profile wieder entfernen (Apple erlaubt nur wenige Verteilungs-Zertifikate)
+    for x in reversed([z for z in open(sys.argv[2]).read().split() if z]):
+        r = api("DELETE", "/v1/" + x, still=True); print("entfernt" if not r.get("_fehler") else "nicht entfernt", x)
 elif sys.argv[1] == "app":
     d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=50")
     genau = [a for a in d.get("data", []) if a["attributes"].get("bundleId") == sys.argv[2]]   # nur exakt diese Bundle-ID (nicht z. B. „….widget“)
