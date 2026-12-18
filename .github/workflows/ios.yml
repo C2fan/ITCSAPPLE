@@ -14,7 +14,7 @@ permissions:
   contents: write   # 867: nach dem Hochladen ein Release „tf-<Build>“ anlegen (daran erkennen die Apps eine neue Version)
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15   # Apple-Silicon-Mac (die Intel-Macs schafft GitHub 2027 ab)
     timeout-minutes: 300
     env:
       ALLE: "t_bogestra t_groeger t_mesenhohl t_broemmel t_nx t_hst t_hsbnrw t_sonstiges zub leitstelle fas karte fahrschule mitglieder"
@@ -149,7 +149,20 @@ jobs:
               echo "- ❌ **$k**: Signieren für TestFlight fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -iE "error|fail" exp-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat exp-$k.log >> build.log; fehler=1; continue
             fi
             IPA=$(ls out/$k/*.ipa | head -1)
-            rm -rf chk && mkdir chk && (cd chk && unzip -q "../$IPA") && echo "Signatur:" && codesign -dvv chk/Payload/*.app 2>&1 | grep -E "Authority|TeamIdentifier" || true
+            rm -rf chk && mkdir chk && (cd chk && unzip -q "../$IPA")
+            # Signatur der fertigen .ipa genau prüfen und in die Zusammenfassung schreiben (App + Widget)
+            echo "    <details><summary>Signatur-Prüfung $k</summary>" >> $GITHUB_STEP_SUMMARY; echo "" >> $GITHUB_STEP_SUMMARY; echo '```' >> $GITHUB_STEP_SUMMARY
+            for b in chk/Payload/*.app chk/Payload/*.app/PlugIns/*.appex; do
+              [ -e "$b" ] || continue
+              { echo "== ${b#chk/Payload/}"
+                codesign -dvv "$b" 2>&1 | grep -E "Authority|TeamIdentifier|Timestamp|Signed Time|flags" || true
+                codesign --verify --strict --verbose=2 "$b" 2>&1 | tail -2
+                if codesign -v -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.4]' "$b" 2>/dev/null; then echo "Verteilungs-Zertifikat: ja"; else echo "Verteilungs-Zertifikat: NEIN"; fi
+                codesign -d --entitlements :- "$b" 2>/dev/null | grep -A1 -E "get-task-allow|application-identifier|keychain" | tr -d '\t' | head -8
+              } | tee -a $GITHUB_STEP_SUMMARY
+            done
+            echo "== Schlüsselbund:" >> $GITHUB_STEP_SUMMARY; security find-identity -v -p codesigning 2>&1 | sed 's/[0-9A-F]\{40\}/…/' | tee -a $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY; echo "</details>" >> $GITHUB_STEP_SUMMARY
             # Weg 1: selbst über die App-Store-Connect-API hochladen (mit vielen Wiederholungen) – altool/Xcode blieben bei „AWAITING_UPLOAD“ hängen
             if ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py hochladen "$IPA" "$AID" "$MV" "$BN" 2>&1 | tee up0-$k.log; then hoch=1
             else
