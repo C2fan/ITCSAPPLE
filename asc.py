@@ -146,6 +146,14 @@ elif sys.argv[1] == "vertzert":   # eigenes Verteilungs-Zertifikat + App-Store-P
 elif sys.argv[1] == "aufraeumen":   # das für dieses Bauen angelegte Zertifikat + Profile wieder entfernen (Apple erlaubt nur wenige Verteilungs-Zertifikate)
     for x in reversed([z for z in open(sys.argv[2]).read().split() if z]):
         r = api("DELETE", "/v1/" + x, still=True); print("entfernt" if not r.get("_fehler") else "nicht entfernt", x)
+elif sys.argv[1] == "bundles":   # Bundle-IDs anlegen, falls es sie noch nicht gibt (dann kann man die App in App Store Connect anlegen)
+    import re
+    for bid in sys.argv[2:]:
+        d = api("GET", "/v1/bundleIds?filter[identifier]=" + bid + "&limit=50")
+        if any(x["attributes"].get("identifier") == bid for x in d.get("data", [])): print("vorhanden:", bid); continue
+        name = "ITCS " + re.sub(r"[^A-Za-z0-9 ]", " ", bid.replace("de.ibiscontroll.itcs.", "").replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")).strip()
+        r = api("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {"identifier": bid, "name": name, "platform": "IOS"}}}, still=True)
+        print(("angelegt: %s (%s)" % (bid, name)) if not r.get("_fehler") else ("ging nicht: %s %s" % (bid, r.get("_text"))))
 elif sys.argv[1] == "app":
     d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=50")
     genau = [a for a in d.get("data", []) if a["attributes"].get("bundleId") == sys.argv[2]]   # nur exakt diese Bundle-ID (nicht z. B. „….widget“)
