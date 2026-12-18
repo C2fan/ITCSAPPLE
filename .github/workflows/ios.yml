@@ -157,12 +157,34 @@ jobs:
               { echo "== ${b#chk/Payload/}"
                 codesign -dvv "$b" 2>&1 | grep -E "Authority|TeamIdentifier|Timestamp|Signed Time|flags" || true
                 codesign --verify --strict --verbose=2 "$b" 2>&1 | tail -2
+                codesign -d -r- "$b" 2>&1 | grep designated || true
                 if codesign -v -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.4]' "$b" 2>/dev/null; then echo "Verteilungs-Zertifikat: ja"; else echo "Verteilungs-Zertifikat: NEIN"; fi
                 codesign -d --entitlements :- "$b" 2>/dev/null | grep -A1 -E "get-task-allow|application-identifier|keychain" | tr -d '\t' | head -8
               } | tee -a $GITHUB_STEP_SUMMARY
             done
             echo "== Schlüsselbund:" >> $GITHUB_STEP_SUMMARY; security find-identity -v -p codesigning 2>&1 | sed 's/[0-9A-F]\{40\}/…/' | tee -a $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY; echo "</details>" >> $GITHUB_STEP_SUMMARY
+            # Neu signieren mit eigener „designated requirement“ ohne den Zertifikatsnamen:
+            # Apples Standard-Anforderung enthält „Apple Distribution: Niklas Jerome Jäger (…)“ – das „ä“ wird unterschiedlich kodiert,
+            # dann gilt die Signatur als ungültig („does not satisfy its designated Requirement“ / ITMS-90035)
+            SID=$(security find-identity -v -p codesigning | grep "Apple Distribution" | head -1 | awk '{print $2}')
+            if [ -n "$SID" ]; then
+              for b in chk/Payload/*.app/PlugIns/*.appex chk/Payload/*.app/Frameworks/* chk/Payload/*.app; do
+                [ -e "$b" ] || continue
+                if [ -d "$b" ]; then bb=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$b/Info.plist" 2>/dev/null); else bb=$(basename "$b"); fi
+                codesign -d --entitlements - --xml "$b" > ent.plist 2>/dev/null || true
+                EOPT=""; [ -s ent.plist ] && EOPT="--entitlements ent.plist --generate-entitlement-der"
+                codesign -f -s "$SID" --timestamp $EOPT \
+                  -r="designated => identifier \"$bb\" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.4] /* exists */ and certificate leaf[subject.OU] = \"$TEAM_ID\"" \
+                  "$b" 2>&1 | tail -2
+              done
+              { echo "== nach dem Neu-Signieren:"
+                for b in chk/Payload/*.app chk/Payload/*.app/PlugIns/*.appex; do [ -e "$b" ] && codesign --verify --strict --verbose=2 "$b" 2>&1 | tail -2; done
+              } | tee -a $GITHUB_STEP_SUMMARY
+              rm -f "out/$k/neu.ipa"; (cd chk && zip -qry "../out/$k/neu.ipa" .) && IPA="out/$k/neu.ipa"
+            else
+              echo "    (kein Apple-Distribution-Schlüssel im Schlüsselbund – Xcode hat in der Cloud signiert, Neu-Signieren nicht möglich)" | tee -a $GITHUB_STEP_SUMMARY
+            fi
             # Weg 1: selbst über die App-Store-Connect-API hochladen (mit vielen Wiederholungen) – altool/Xcode blieben bei „AWAITING_UPLOAD“ hängen
             if ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py hochladen "$IPA" "$AID" "$MV" "$BN" 2>&1 | tee up0-$k.log; then hoch=1
             else
