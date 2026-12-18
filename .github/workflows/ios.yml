@@ -89,6 +89,16 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q pyjwt cryptography
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py geraet
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py zertweg
+      - name: Apple-Zwischenzertifikate installieren
+        if: env.MODUS == 'testflight' && env.NICHTS != '1'
+        run: |
+          # Fehler „Invalid Signature … Code failed to satisfy specified code requirement(s)“: auf dem GitHub-Mac fehlen oft die neueren
+          # Apple-WWDR-Zwischenzertifikate – dann ist die Signaturkette unvollständig und Apple lehnt die App ab
+          for c in AppleWWDRCAG2 AppleWWDRCAG3 AppleWWDRCAG4 AppleWWDRCAG5 AppleWWDRCAG6 AppleRootCA-G2 AppleRootCA-G3; do
+            curl -fsSL -o "$RUNNER_TEMP/$c.cer" "https://www.apple.com/certificateauthority/$c.cer" || { echo "$c nicht ladbar"; continue; }
+            sudo security add-certificates -k /Library/Keychains/System.keychain "$RUNNER_TEMP/$c.cer" 2>/dev/null && echo "installiert: $c" || echo "schon da: $c"
+            security add-certificates -k ~/Library/Keychains/login.keychain-db "$RUNNER_TEMP/$c.cer" 2>/dev/null || true
+          done
       - name: Signieren und zu TestFlight hochladen
         if: env.MODUS == 'testflight' && env.NICHTS != '1'
         run: |
@@ -127,6 +137,12 @@ jobs:
             if ! AID=$(ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py app "$BID"); then
               echo "- ⚠️ **$k**: In App Store Connect gibt es noch keine App mit der Bundle-ID \`$BID\`. Dort unter „Apps → + → Neue App“ anlegen (Bundle-ID aus der Liste wählen), dann hier neu starten." >> $GITHUB_STEP_SUMMARY; fehler=1; continue
             fi
+            # Signatur im Archiv prüfen – zeigt die Zertifikatskette und ob codesign selbst zufrieden ist
+            APPX=$(ls -d build/$k.xcarchive/Products/Applications/*.app | head -1)
+            echo "Archiv-Signatur:"; codesign -dvv "$APPX" 2>&1 | grep -E "Authority|TeamIdentifier" || true
+            if ! codesign --verify --deep --strict --verbose=2 "$APPX" > sig-$k.log 2>&1; then
+              echo "    (Signatur im Archiv fehlerhaft: $(tail -3 sig-$k.log | tr '\n' ' ' | cut -c1-300))" >> $GITHUB_STEP_SUMMARY; cat sig-$k.log
+            fi
             # Weg 1: direkt hochladen wie Xcode („destination upload“) – zeigt Apples Fehlermeldungen sofort
             hoch=0
             sed 's#<string>export</string>#<string>upload</string>#' ExportOptions.plist > ExportUpload.plist
@@ -134,7 +150,7 @@ jobs:
               hoch=1; echo "Direkt-Upload ok"; grep -iE "upload|succeed|warning" up1-$k.log | tail -10 || true
             else
               echo "Direkt-Upload ging nicht – nehme altool:"; grep -iE "error|fail" up1-$k.log | head -15 || true
-              echo "    (Direkt-Upload: $(grep -iE 'error' up1-$k.log | head -1 | cut -c1-200))" >> $GITHUB_STEP_SUMMARY
+              echo "    (Direkt-Upload: $(grep -iE 'error' up1-$k.log | head -3 | tr '\n' ' ' | cut -c1-600))" >> $GITHUB_STEP_SUMMARY
             fi
             if [ $hoch != 1 ]; then
             # Weg 2: .ipa erzeugen und mit altool hochladen
@@ -149,7 +165,7 @@ jobs:
               echo "Versuch $v fehlgeschlagen:"; tail -20 up-$k.log; sleep 60
             done
             fi
-            if [ $hoch = 1 ]; then echo "- ✅ **$k** ist hochgeladen – in ca. 10–30 Min. in TestFlight" >> $GITHUB_STEP_SUMMARY; ok="$ok $k"
+            if [ $hoch = 1 ]; then echo "- ⏫ **$k** an Apple übergeben – Ergebnis siehe unten „Was Apple daraus macht“" >> $GITHUB_STEP_SUMMARY; ok="$ok $k"
             else echo "- ❌ **$k**: Hochladen fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -iE "error|fail|ERROR ITMS|message" up-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat up-$k.log >> build.log; fehler=1; fi
           done
           # Auf Apple warten: zeigt direkt hier, ob der Build in TestFlight ankommt (sonst muss man nicht raten)
