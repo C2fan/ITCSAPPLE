@@ -2,6 +2,7 @@
 # Kleine Helfer für die App-Store-Connect-API (läuft nur in GitHub Actions).
 #   asc.py geraet      → stellt sicher, dass im Konto ein Gerät eingetragen ist (Xcode braucht das zum Signieren)
 #   asc.py zertweg     → alte Entwicklungs-Zertifikate der Build-Rechner widerrufen (jeder GitHub-Rechner ist neu und hat deren Schlüssel nicht)
+#   asc.py hochladen <ipa> <appId> <version> <build>  → .ipa selbst über die API zu App Store Connect hochladen (buildUploads)
 #   asc.py app <id>    → prüft, ob es in App Store Connect schon eine App mit dieser Bundle-ID gibt (Exit 0 = ja, 2 = nein)
 import json, os, random, sys, time, urllib.request, urllib.error
 import jwt  # pip install pyjwt cryptography
@@ -62,6 +63,59 @@ elif sys.argv[1] == "status":   # was ist mit den hochgeladenen Builds dieser Ap
     for x in (u.get("data", []) if not u.get("_fehler") else []):
         t = x["attributes"]; st = t.get("state") or {}
         print("    - Upload %s: %s %s" % (t.get("cfBundleVersion"), st.get("state", st) if isinstance(st, dict) else st, "; ".join(str(e.get("description") or e.get("code")) for e in (st.get("errors") or [])) if isinstance(st, dict) else ""))
+elif sys.argv[1] == "hochladen":   # eigener Upload über die neue API – altool/Xcode bleiben auf den GitHub-Macs bei „AWAITING_UPLOAD“ hängen
+    import hashlib
+    ipa, aid, mv, bn = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+    groesse = os.path.getsize(ipa); md5 = hashlib.md5(open(ipa, "rb").read()).hexdigest()
+    print("Datei", ipa, groesse, "Bytes, MD5", md5)
+    def nochmal(f, *a, **k):
+        for v in range(6):
+            r = f(*a, **k)
+            if not (isinstance(r, dict) and r.get("_fehler") in (500, 502, 503, 504, "netz")): return r
+            print("  … Apple antwortet nicht (", r.get("_fehler"), ") – Versuch", v + 2); time.sleep(20 * (v + 1))
+        return r
+    def api2(method, path, body=None):
+        try: return api(method, path, body, still=True)
+        except Exception as e: return {"_fehler": "netz", "_text": str(e)}
+    r = nochmal(api2, "POST", "/v1/buildUploads", {"data": {"type": "buildUploads",
+        "attributes": {"cfBundleShortVersionString": mv, "cfBundleVersion": bn, "platform": "IOS"},
+        "relationships": {"app": {"data": {"type": "apps", "id": aid}}}}})
+    if r.get("_fehler"):
+        print("Upload anlegen ging nicht:", r.get("_fehler"), r.get("_text")); sys.exit(1)
+    uid = r["data"]["id"]; print("buildUpload", uid)
+    r = nochmal(api2, "POST", "/v1/buildUploadFiles", {"data": {"type": "buildUploadFiles",
+        "attributes": {"fileName": os.path.basename(ipa), "fileSize": groesse, "uti": "com.apple.ipa", "assetType": "ASSET"},
+        "relationships": {"buildUpload": {"data": {"type": "buildUploads", "id": uid}}}}})
+    if r.get("_fehler"):
+        print("Datei anmelden ging nicht:", r.get("_fehler"), r.get("_text")); sys.exit(1)
+    fid = r["data"]["id"]; ops = r["data"]["attributes"].get("uploadOperations") or []
+    print("buildUploadFile", fid, "–", len(ops), "Teile")
+    with open(ipa, "rb") as f:
+        for n, op in enumerate(ops, 1):
+            f.seek(op.get("offset", 0)); teil = f.read(op["length"])
+            kopf = {h["name"]: h["value"] for h in (op.get("requestHeaders") or [])}
+            for v in range(8):
+                try:
+                    q = urllib.request.Request(op["url"], data=teil, method=op.get("method", "PUT"), headers=kopf)
+                    with urllib.request.urlopen(q, timeout=300) as rr: rr.read()
+                    print("  Teil %d/%d ok (%d Bytes)" % (n, len(ops), len(teil))); break
+                except Exception as e:
+                    print("  Teil %d/%d Versuch %d: %s" % (n, len(ops), v + 1, e)); time.sleep(15 * (v + 1))
+            else:
+                print("Teil", n, "ließ sich nicht hochladen"); sys.exit(1)
+    r = nochmal(api2, "PATCH", "/v1/buildUploadFiles/" + fid, {"data": {"type": "buildUploadFiles", "id": fid,
+        "attributes": {"sourceFileChecksums": {"file": {"hash": md5, "algorithm": "MD5"}}, "uploaded": True}}})
+    if r.get("_fehler"):
+        print("Abschließen ging nicht:", r.get("_fehler"), r.get("_text")); sys.exit(1)
+    print("Hochgeladen und abgeschlossen – Apple verarbeitet jetzt.")
+    for m in range(10):   # kurz nachsehen, ob Apple den Upload annimmt
+        time.sleep(30)
+        u = api2("GET", "/v1/buildUploads/" + uid)
+        st = (u.get("data") or {}).get("attributes", {}).get("state") or {}
+        print("  Zustand:", json.dumps(st, ensure_ascii=False)[:600])
+        if isinstance(st, dict) and st.get("state") in ("COMPLETE", "FAILED"):
+            if st.get("state") == "FAILED": sys.exit(3)
+            break
 elif sys.argv[1] == "app":
     d = api("GET", "/v1/apps?filter[bundleId]=" + sys.argv[2] + "&limit=50")
     genau = [a for a in d.get("data", []) if a["attributes"].get("bundleId") == sys.argv[2]]   # nur exakt diese Bundle-ID (nicht z. B. „….widget“)
