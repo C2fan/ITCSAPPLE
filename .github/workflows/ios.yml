@@ -89,6 +89,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q pyjwt cryptography
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py geraet
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py zertweg
+          # Bundle-IDs der gewählten Apps (+ Widgets) bei Apple anlegen, falls sie fehlen
+          IDS=""; for k in $APPS; do for t in "$k" "${k}_widget"; do i=$(awk -v t="  $t:" '$0==t{f=1} f&&/PRODUCT_BUNDLE_IDENTIFIER/{print $2; exit}' project.yml); [ -n "$i" ] && IDS="$IDS $i"; done; done
+          ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py bundles $IDS | tee -a $GITHUB_STEP_SUMMARY || true
       - name: Apple-Zwischenzertifikate installieren
         if: env.MODUS == 'testflight' && env.NICHTS != '1'
         run: |
@@ -124,6 +127,9 @@ jobs:
             echo "=== $k ==="
             BID=$(awk -v t="  $k:" '$0==t{f=1} f&&/PRODUCT_BUNDLE_IDENTIFIER/{print $2; exit}' project.yml)
             # bauen + signieren; beim ersten Mal lädt Xcode die Profile erst während des Bauens – dann kommt manchmal „Build input file cannot be found … .mobileprovision“ → nochmal versuchen
+            if ! AID=$(ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py app "$BID"); then
+              echo "- ⚠️ **$k**: In App Store Connect gibt es noch keine App mit der Bundle-ID \`$BID\`. Dort unter „Apps → + → Neue App“ anlegen (Bundle-ID aus der Liste wählen), dann hier neu starten." >> $GITHUB_STEP_SUMMARY; fehler=1; continue
+            fi
             gebaut=0
             for v in 1 2 3; do
               rm -rf build/$k.xcarchive
@@ -134,9 +140,6 @@ jobs:
               echo "Versuch $v: Profil noch nicht da – nochmal"; sleep 20
             done
             if [ $gebaut != 1 ]; then echo "- ❌ **$k**: Bauen/Signieren fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -E "error:|Error" arch-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat arch-$k.log >> build.log; fehler=1; continue; fi
-            if ! AID=$(ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py app "$BID"); then
-              echo "- ⚠️ **$k**: In App Store Connect gibt es noch keine App mit der Bundle-ID \`$BID\`. Dort unter „Apps → + → Neue App“ anlegen (Bundle-ID aus der Liste wählen), dann hier neu starten." >> $GITHUB_STEP_SUMMARY; fehler=1; continue
-            fi
             # Signatur im Archiv prüfen – zeigt die Zertifikatskette und ob codesign selbst zufrieden ist
             APPX=$(ls -d build/$k.xcarchive/Products/Applications/*.app | head -1)
             echo "Archiv-Signatur:"; codesign -dvv "$APPX" 2>&1 | grep -E "Authority|TeamIdentifier" || true
