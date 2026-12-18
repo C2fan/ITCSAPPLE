@@ -167,7 +167,25 @@ jobs:
             # Neu signieren mit eigener „designated requirement“ ohne den Zertifikatsnamen:
             # Apples Standard-Anforderung enthält „Apple Distribution: Niklas Jerome Jäger (…)“ – das „ä“ wird unterschiedlich kodiert,
             # dann gilt die Signatur als ungültig („does not satisfy its designated Requirement“ / ITMS-90035)
-            SID=$(security find-identity -v -p codesigning | grep "Apple Distribution" | head -1 | awk '{print $2}' || true)
+            # Xcode hat in der Apple-Cloud signiert (kein Schlüssel hier) → eigenes Verteilungs-Zertifikat + Profile nur für diesen Lauf anlegen
+            SID=""; CI="$RUNNER_TEMP/ci-sign"
+            BIDS=$(for b in chk/Payload/*.app chk/Payload/*.app/PlugIns/*.appex; do [ -d "$b" ] || continue; /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$b/Info.plist" 2>/dev/null || true; done)
+            if ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py vertzert "$CI" $BIDS > vz-$k.log 2>&1; then cat vz-$k.log
+              KC="$RUNNER_TEMP/ci.keychain-db"; [ -f "$KC" ] || security create-keychain -p ci "$KC"
+              security set-keychain-settings -lut 7200 "$KC"; security unlock-keychain -p ci "$KC"
+              security import "$CI/key.pem" -k "$KC" -T /usr/bin/codesign >/dev/null 2>&1 || true
+              security import "$CI/cert.cer" -k "$KC" -T /usr/bin/codesign >/dev/null 2>&1 || true
+              security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KC" >/dev/null 2>&1 || true
+              security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+              SID=$(security find-identity -v -p codesigning "$KC" | grep -E "Apple Distribution|iPhone Distribution" | head -1 | awk '{print $2}' || true)
+              echo "Eigener Signierschlüssel: ${SID:-keiner}"
+              for b in chk/Payload/*.app chk/Payload/*.app/PlugIns/*.appex; do
+                [ -d "$b" ] || continue; bb=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$b/Info.plist" 2>/dev/null || true)
+                [ -f "$CI/$bb.mobileprovision" ] && cp "$CI/$bb.mobileprovision" "$b/embedded.mobileprovision" && echo "Profil eingesetzt: $bb"
+              done
+            else
+              cat vz-$k.log; echo "(eigenes Zertifikat ging nicht: $(tail -2 vz-$k.log | tr '\n' ' ' | cut -c1-400))" >> $GITHUB_STEP_SUMMARY
+            fi
             if [ -n "$SID" ]; then
               for b in chk/Payload/*.app/PlugIns/*.appex chk/Payload/*.app/Frameworks/* chk/Payload/*.app; do
                 [ -e "$b" ] || continue
@@ -183,7 +201,7 @@ jobs:
               } | tee -a $GITHUB_STEP_SUMMARY
               rm -f "out/$k/neu.ipa"; (cd chk && zip -qry "../out/$k/neu.ipa" .) && IPA="out/$k/neu.ipa"
             else
-              echo "    (kein Apple-Distribution-Schlüssel im Schlüsselbund – Xcode hat in der Cloud signiert, Neu-Signieren nicht möglich)" | tee -a $GITHUB_STEP_SUMMARY
+              echo "(kein Apple-Distribution-Schlüssel im Schlüsselbund – Xcode hat in der Cloud signiert, Neu-Signieren nicht möglich)" | tee -a $GITHUB_STEP_SUMMARY
             fi
             # Weg 1: selbst über die App-Store-Connect-API hochladen (mit vielen Wiederholungen) – altool/Xcode blieben bei „AWAITING_UPLOAD“ hängen
             if ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py hochladen "$IPA" "$AID" "$MV" "$BN" 2>&1 | tee up0-$k.log; then hoch=1
@@ -222,6 +240,7 @@ jobs:
           if [ -n "$ok" ]; then   # 867: Merker für den Update-Hinweis in den Apps
             GH_TOKEN=${{ github.token }} gh release create "tf-$BN" --target "${{ github.sha }}" --title "TestFlight-Build $BN" --notes "$(echo $ok)" || echo "Release konnte nicht angelegt werden"
           fi
+          if [ -f "$RUNNER_TEMP/ci-sign/weg.txt" ]; then ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py aufraeumen "$RUNNER_TEMP/ci-sign/weg.txt" || true; fi
           exit $fehler
 
       # ---------------------------------------------------------------- alte unsignierte IPAs (Sideloadly)
