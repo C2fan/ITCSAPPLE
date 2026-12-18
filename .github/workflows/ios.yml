@@ -143,27 +143,23 @@ jobs:
             if ! codesign --verify --deep --strict --verbose=2 "$APPX" > sig-$k.log 2>&1; then
               echo "    (Signatur im Archiv fehlerhaft: $(tail -3 sig-$k.log | tr '\n' ' ' | cut -c1-300))" >> $GITHUB_STEP_SUMMARY; cat sig-$k.log
             fi
-            # Weg 1: direkt hochladen wie Xcode („destination upload“) – zeigt Apples Fehlermeldungen sofort
+            # .ipa für den App Store erzeugen (Export prüft dabei auch die Signatur)
             hoch=0
-            sed 's#<string>export</string>#<string>upload</string>#' ExportOptions.plist > ExportUpload.plist
-            if xcodebuild -exportArchive -archivePath build/$k.xcarchive -exportOptionsPlist ExportUpload.plist -exportPath up/$k $AUTH > up1-$k.log 2>&1; then
-              hoch=1; echo "Direkt-Upload ok"; grep -iE "upload|succeed|warning" up1-$k.log | tail -10 || true
-            else
-              echo "Direkt-Upload ging nicht – nehme altool:"; grep -iE "error|fail" up1-$k.log | head -15 || true
-              echo "    (Direkt-Upload: $(grep -iE 'error' up1-$k.log | head -3 | tr '\n' ' ' | cut -c1-600))" >> $GITHUB_STEP_SUMMARY
-            fi
-            if [ $hoch != 1 ]; then
-            # Weg 2: .ipa erzeugen und mit altool hochladen
             if ! xcodebuild -exportArchive -archivePath build/$k.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath out/$k $AUTH > exp-$k.log 2>&1; then
               echo "- ❌ **$k**: Signieren für TestFlight fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -iE "error|fail" exp-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat exp-$k.log >> build.log; fehler=1; continue
             fi
             IPA=$(ls out/$k/*.ipa | head -1)
             rm -rf chk && mkdir chk && (cd chk && unzip -q "../$IPA") && echo "Signatur:" && codesign -dvv chk/Payload/*.app 2>&1 | grep -E "Authority|TeamIdentifier" || true
-            for v in 1 2 3; do
-              if xcrun altool --upload-package "$IPA" -t ios --apple-id "$AID" --bundle-id "$BID" --bundle-version "$BN" --bundle-short-version-string "$MV" \
-                   --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --show-progress > up-$k.log 2>&1; then hoch=1; echo "altool-Ausgabe:"; tail -25 up-$k.log; break; fi
-              echo "Versuch $v fehlgeschlagen:"; tail -20 up-$k.log; sleep 60
-            done
+            # Weg 1: selbst über die App-Store-Connect-API hochladen (mit vielen Wiederholungen) – altool/Xcode blieben bei „AWAITING_UPLOAD“ hängen
+            if ASC_KEY_PATH="$KP" "$RUNNER_TEMP/v/bin/python" asc.py hochladen "$IPA" "$AID" "$MV" "$BN" 2>&1 | tee up0-$k.log; then hoch=1
+            else
+              echo "    (API-Upload: $(grep -iE 'ging nicht|ließ sich|FAILED|Fehler' up0-$k.log | tail -3 | tr '\n' ' ' | cut -c1-600))" >> $GITHUB_STEP_SUMMARY
+              # Weg 2 (Notfall): altool
+              for v in 1 2; do
+                if xcrun altool --upload-package "$IPA" -t ios --apple-id "$AID" --bundle-id "$BID" --bundle-version "$BN" --bundle-short-version-string "$MV" \
+                     --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > up-$k.log 2>&1; then hoch=1; tail -25 up-$k.log; break; fi
+                echo "altool Versuch $v fehlgeschlagen:"; tail -20 up-$k.log; sleep 60
+              done
             fi
             if [ $hoch = 1 ]; then echo "- ⏫ **$k** an Apple übergeben – Ergebnis siehe unten „Was Apple daraus macht“" >> $GITHUB_STEP_SUMMARY; ok="$ok $k"
             else echo "- ❌ **$k**: Hochladen fehlgeschlagen" >> $GITHUB_STEP_SUMMARY; grep -iE "error|fail|ERROR ITMS|message" up-$k.log | head -15 | sed 's/^/    /' >> $GITHUB_STEP_SUMMARY || true; cat up-$k.log >> build.log; fehler=1; fi
@@ -187,7 +183,7 @@ jobs:
             done
           fi
           echo "================ Ergebnis (auch in der Zusammenfassung) ================"; cat "$GITHUB_STEP_SUMMARY" || true
-          for f in arch-*.log up1-*.log exp-*.log up-*.log; do [ -f "$f" ] && { echo "---- $f (Fehlerzeilen) ----"; grep -E "error:|Error|FAILED|failed" "$f" | head -25 || true; }; done
+          for f in arch-*.log exp-*.log up0-*.log up-*.log; do [ -f "$f" ] && { echo "---- $f (Fehlerzeilen) ----"; grep -E "error:|Error|FAILED|failed" "$f" | head -25 || true; }; done
           if [ -n "$ok" ]; then   # 867: Merker für den Update-Hinweis in den Apps
             GH_TOKEN=${{ github.token }} gh release create "tf-$BN" --target "${{ github.sha }}" --title "TestFlight-Build $BN" --notes "$(echo $ok)" || echo "Release konnte nicht angelegt werden"
           fi
