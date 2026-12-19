@@ -9,10 +9,19 @@ enum LiveAkt {
     static func zahl(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue ?? (v as? String).flatMap(Double.init) }
     static func text(_ v: Any?) -> String { (v as? String) ?? "" }
 
+    // Reisebegleiter, deren Ankunft über 15 Minuten her ist, vom Sperrbildschirm nehmen (falls die Seite das Ende nicht mehr melden konnte)
+    static func aufraeumen() {
+        Task { for a in Activity<ITCSLiveAttribute>.activities where a.attributes.art == "reise" && a.content.state.zeit < Date().addingTimeInterval(-15 * 60) {
+            await a.end(nil, dismissalPolicy: .immediate) } }
+    }
+
     static func run(_ j: [String: Any]) {
         let op = text(j["op"])
+        aufraeumen()
+        if op == "aufraeumen" { return }
         if op == "end" {
-            Task { for a in Activity<ITCSLiveAttribute>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
+            let art = text(j["art"])
+            Task { for a in Activity<ITCSLiveAttribute>.activities where art.isEmpty || a.attributes.art == art { await a.end(nil, dismissalPolicy: .immediate) } }
             return
         }
         let ms = zahl(j["zeit"]) ?? Date().timeIntervalSince1970 * 1000
