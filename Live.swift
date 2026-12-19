@@ -17,8 +17,7 @@ enum LiveAkt {
 
     static func run(_ j: [String: Any]) {
         let op = text(j["op"])
-        aufraeumen()
-        if op == "aufraeumen" { return }
+        if op == "aufraeumen" { aufraeumen(); return }   // nur beim Start der Seite, nicht bei jeder Aktualisierung
         if op == "end" {
             let art = text(j["art"])
             Task { for a in Activity<ITCSLiveAttribute>.activities where art.isEmpty || a.attributes.art == art { await a.end(nil, dismissalPolicy: .immediate) } }
