@@ -63,7 +63,7 @@ struct ITCSApp: App {
         // kein „Player“ auf dem Sperrbildschirm) – dadurch rechnet das Terminal im Hintergrund weiter (Verspätung, Prognose)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers, .allowBluetoothA2DP, .allowAirPlay])   // 1033 Ansagen auch über Bluetooth-/AirPlay-Lautsprecher im Fahrzeug
         try? AVAudioSession.sharedInstance().setActive(true)
-        if MODUS == "fas" { WidgetHelfer.shared.registrieren() }
+        if MODUS == "fas" { WidgetHelfer.shared.registrieren(); AutoBegleit.shared.starten() }   // 1056
         Einst.registrieren(); Auffrischer.shared.registrieren()   // 976/978   // iPhone-Widget im Hintergrund aktuell halten
     }
     var body: some Scene {

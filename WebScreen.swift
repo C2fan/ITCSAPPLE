@@ -31,12 +31,18 @@ struct WebScreen: View {
     @State private var neuBuild = 0   // 867: neuere Version in TestFlight
     @State private var hinweis: String? = nil   // 1023/1096 kurze Rückmeldung aus dem Menü
     @State private var lageAn = false
+    @State private var karte: NKarteModel? = nil   // 1021/1054 native Karte
+    @Environment(\.horizontalSizeClass) private var hsc
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             Color(red: 0.06, green: 0.09, blue: 0.16).ignoresSafeArea()
             WebView(bereich: bereich, model: model)
                 .opacity(model.erstGeladen ? 1 : 0)
+                .padding(.leading, karte != nil && hsc == .regular ? UIScreen.main.bounds.width * 0.55 : 0)   // iPad: Karte links, Leitstelle/FAS rechts
+            if let k = karte, hsc == .regular {
+                NativKarte(m: k, schliessen: { karte = nil }, oeffneWeb: webHash).frame(width: UIScreen.main.bounds.width * 0.55).frame(maxHeight: .infinity, alignment: .leading).ignoresSafeArea(edges: .bottom)
+            }
             if neuBuild > 0 {
                 VStack {
                     HStack(spacing: 10) {
@@ -83,6 +89,9 @@ struct WebScreen: View {
                         Task { if lageAn { await LageLA.beenden(); lageAn = false; hinweis = "Lage-Anzeige beendet" } else { if let f = await LageLA.starten() { hinweis = f } else { lageAn = true; hinweis = "✓ Lage läuft jetzt auf dem Sperrbildschirm und in der Dynamic Island" } } }
                     }
                 } }
+                if MODUS == "leitstelle" || MODUS == "fas" { Button(MODUS == "fas" ? "🗺 Karte mit Apple-Karten" : "🗺 Native Karte (Apple-Karten)") { karteOeffnen() } }   // 1021/1054
+                if MODUS == "fas" { Button(AutoBegleit.an ? "🚍 Reisebegleiter automatisch: An (ausschalten)" : "🚍 Reisebegleiter automatisch vorschlagen") {   // 1056
+                    AutoBegleit.an.toggle(); hinweis = AutoBegleit.an ? "✓ Sitzt du in einem Bus oder einer Bahn, schlägt das iPhone den Reisebegleiter vor. Bitte den Standort auf „Immer“ erlauben." : "Ausgeschaltet" } }
                 Button(SSO.an ? "🔑 Eine Anmeldung für alle Apps: An (ausschalten)" : "🔑 Eine Anmeldung für alle ITCS-Apps einschalten") {   // 1096
                     SSO.an.toggle(); hinweis = SSO.an ? "✓ Ab jetzt: einmal anmelden – die anderen ITCS-Apps auf diesem iPhone übernehmen die Anmeldung beim nächsten Öffnen" : "Anmeldungen werden nicht mehr geteilt"; model.neuLaden()
                 }
@@ -102,6 +111,9 @@ struct WebScreen: View {
             Button("Standard wiederherstellen") { UserDefaults.standard.removeObject(forKey: "adresse." + bereich.id); if let x = URL(string: APPS[bereich.id]?.url ?? TERMINALS.first(where: { $0.id == bereich.id })?.url ?? bereich.url) { model.web?.load(URLRequest(url: x)) } }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Startadresse dieser App (wird gemerkt).") }
+        .fullScreenCover(isPresented: Binding(get: { karte != nil && hsc != .regular }, set: { if !$0 { karte = nil } })) {
+            if let k = karte { NativKarte(m: k, schliessen: { karte = nil }, oeffneWeb: { h in karte = nil; webHash(h) }) }
+        }
         .alert(hinweis ?? "", isPresented: Binding(get: { hinweis != nil }, set: { if !$0 { hinweis = nil } })) { Button("OK", role: .cancel) {} }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in vordergrund() }
         .onOpenURL { url in   // Tipp auf das iPhone-Widget → Halttafel dieser Haltestelle
@@ -128,6 +140,19 @@ extension WebScreen {
         if MODUS == "fas" || MODUS == "alle", let d = Ablage.lesen("teilenZiel"), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
            let q = j["q"] as? String, let t = j["t"] as? Double, Date().timeIntervalSince1970 - t < 600 {   // 1064 falls die Teilen-Erweiterung die App nicht selbst öffnen konnte
             Ablage.setzen(nil, "teilenZiel"); DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { zielOeffnen(q) } }
+    }
+    func webHash(_ h: String) {   // aus der nativen Karte: Fahrt/Abfahrten in der Webansicht zeigen
+        guard let u = URL(string: ohneHash(model.web?.url?.absoluteString ?? bereich.url) + h) else { return }
+        model.fehler = nil; model.web?.load(URLRequest(url: u))
+    }
+    func karteOeffnen() {   // 1021/1054
+        let seite = model.web?.url ?? URL(string: bereich.url)
+        guard let api = URL(string: "api.php", relativeTo: seite)?.absoluteURL else { return }
+        if MODUS == "fas" { karte = NKarteModel(art: .fas, api: api); return }
+        model.web?.evaluateJavaScript("(function(){try{return JSON.parse(localStorage.getItem('itcs.ls.sess')||'{}').token||''}catch(e){return ''}})()") { r, _ in
+            let t = (r as? String) ?? ""
+            if t.isEmpty { hinweis = "Bitte zuerst in der Leitstelle anmelden" } else { karte = NKarteModel(art: .leitstelle, api: api, token: t) }
+        }
     }
     func zielOeffnen(_ q: String) {   // 1064 geteilte Adresse/Ort → Verbindung dorthin
         Ablage.setzen(nil, "teilenZiel")
@@ -267,10 +292,11 @@ struct WebView: UIViewRepresentable {
             if message.name == "itcsLive" { if let j = message.body as? [String: Any] { WatchBruecke.shared.senden(j); if #available(iOS 16.2, *) { LiveAkt.run(j) } }; return }   // + Apple Watch
             if message.name == "itcsBg" {
                 guard let d = message.body as? [String: Any] else { return }
-                if d["off"] != nil { cfg = nil } else { cfg = d; startGeo() }   // angemeldet → Ortung dauerhaft an
+                if d["off"] != nil { cfg = nil; NatKern.shared.setzen(nil) } else { cfg = d; startGeo(); NatKern.shared.setzen(d["kern"] as? [String: Any]) }   // angemeldet → Ortung dauerhaft an   // 1032 nativer GPS-Kern
                 return
             }
             guard let d = message.body as? [String: Any], let op = d["op"] as? String else { return }
+            if op == "hb" { NatKern.shared.herzschlag = Date(); return }   // 1032 Seite lebt
             if op == "start" { startGeo() }
             else if op == "stop" && cfg == nil { stopGeo() }
         }
@@ -299,6 +325,7 @@ struct WebView: UIViewRepresentable {
         func locationManager(_ m: CLLocationManager, didUpdateLocations locs: [CLLocation]) {
             guard let l = locs.last else { return }
             self.sendeOrt(l)
+            if cfg != nil { NatKern.shared.ort(l, hintergrund: imHintergrund) }   // 1032
             if imHintergrund, cfg != nil {
                 let now = Date()
                 if now.timeIntervalSince(lastPos) >= ((cfg?["every"] as? Double) ?? 2) { lastPos = now; nativPos(l) }

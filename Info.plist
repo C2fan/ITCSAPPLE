@@ -39,6 +39,8 @@
 	<string>Für Fotos (z. B. Live-TV, Mängelmeldungen) und QR-Codes.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Damit die Fahrzeugposition auch bei gesperrtem Bildschirm weiter gemeldet wird.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Fahrgastinfo: erkennt, wenn du in einem Bus oder einer Bahn sitzt, und schlägt dann den Reisebegleiter vor (nur wenn eingeschaltet).</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Das Fahrerterminal und die Zub-App brauchen den Standort, um die Position des Fahrzeugs an die Leitstelle zu melden.</string>
 	<key>NSMicrophoneUsageDescription</key>
