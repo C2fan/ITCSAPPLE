@@ -211,7 +211,9 @@ jobs:
                   "$b" 2>&1 | tail -2 || true
               done
               { echo "== nach dem Neu-Signieren:"
-                for b in chk/Payload/*.app chk/Payload/*.app/PlugIns/*.appex; do [ -e "$b" ] || continue; codesign --verify --strict --verbose=2 "$b" 2>&1 | tail -2 || true; done; true
+                for b in chk/Payload/*.app chk/Payload/*.app/PlugIns/*.appex chk/Payload/*.app/Watch/*.app; do [ -e "$b" ] || continue; codesign --verify --strict --verbose=2 "$b" 2>&1 | tail -2 || true; done; true
+                echo; echo "Inhalt: $(cd chk/Payload/*.app && ls -d PlugIns/* Watch/* 2>/dev/null | tr '\n' ' ')"   # Widget, Apple-Watch-App
+                for b in chk/Payload/*.app chk/Payload/*.app/Watch/*.app; do [ -d "$b" ] || continue; codesign -d --entitlements - --xml "$b" 2>/dev/null | grep -q aps-environment && echo "Push-Berechtigung $(basename "$b"): ja" || echo "Push-Berechtigung $(basename "$b"): NEIN"; done
               } | tee -a $GITHUB_STEP_SUMMARY
               rm -f "out/$k/neu.ipa"; (cd chk && zip -qry "../out/$k/neu.ipa" .) && IPA="out/$k/neu.ipa"
             else
