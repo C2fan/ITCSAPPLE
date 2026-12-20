@@ -1,5 +1,6 @@
 import UIKit
 import UserNotifications
+import ActivityKit
 
 // 874/875/961/964 Push-Mitteilungen: Gerät bei Apple anmelden, Token an die Webseite geben (die meldet es mit Firma/Fahrzeug/Rolle am Server an),
 // Mitteilungen auch im Vordergrund zeigen, Antworten direkt aus der Mitteilung (Text bzw. Zusagen/Absagen) an den Server schicken.
@@ -8,6 +9,11 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     static let neu = Notification.Name("itcsPushToken")
     static let oeffnen = Notification.Name("itcsPushOeffnen")
 
+    func applicationWillTerminate(_ app: UIApplication) {   // App weggewischt: Zub-Live-Aktivität sofort beenden
+        let fertig = DispatchSemaphore(value: 0)
+        Task.detached { for a in Activity<ITCSLiveAttribute>.activities where a.attributes.art == "zub" { await a.end(nil, dismissalPolicy: .immediate) }; fertig.signal() }
+        _ = fertig.wait(timeout: .now() + 2)
+    }
     func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let c = UNUserNotificationCenter.current(); c.delegate = self
         let antw = UNTextInputNotificationAction(identifier: "ANTWORT", title: "Antworten", options: [], textInputButtonTitle: "Senden", textInputPlaceholder: "Antwort …")

@@ -27,10 +27,12 @@ enum LiveAkt {
         let st = ITCSLiveAttribute.ContentState(linie: text(j["linie"]), farbe: text(j["farbe"]).isEmpty ? "#1e6fd8" : text(j["farbe"]),
                                                 ziel: text(j["ziel"]), halt: text(j["halt"]), zeit: Date(timeIntervalSince1970: ms / 1000),
                                                 dl: Int(zahl(j["dl"]) ?? 0), info: text(j["info"]),
-                                                zp9: (j["aktion"] as? [String: Any])?["label"] as? String)
-        if let ak = j["aktion"] as? [String: Any] { UserDefaults.standard.set(ak, forKey: "zp9Aktion") } else if text(j["art"]) == "zub" { UserDefaults.standard.removeObject(forKey: "zp9Aktion") }   // 903
-        let inhalt = ActivityContent(state: st, staleDate: st.zeit.addingTimeInterval(20 * 60))
+                                                zp9: (j["aktion"] as? [String: Any])?["label"] as? String,
+                                                zp9Url: (j["aktion"] as? [String: Any])?["url"] as? String,
+                                                zp9Tok: ((j["aktion"] as? [String: Any])?["hdr"] as? [String: Any])?["X-ZBToken"] as? String,
+                                                zp9Body: (j["aktion"] as? [String: Any])?["body"] as? String)   // 903
         let art = text(j["art"]).isEmpty ? "reise" : text(j["art"])
+        let inhalt = ActivityContent(state: st, staleDate: art == "zub" ? Date().addingTimeInterval(3 * 60) : st.zeit.addingTimeInterval(20 * 60))   // Zub: ohne App-Nachricht nach 3 Min. „nicht mehr aktuell“
         if let a = Activity<ITCSLiveAttribute>.activities.first(where: { $0.attributes.art == art }) {
             Task { await a.update(inhalt) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {

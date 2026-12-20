@@ -370,7 +370,7 @@ struct VereinWidget: Widget {
 struct LiveWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ITCSLiveAttribute.self) { ctx in
-            LiveSperr(a: ctx.attributes, s: ctx.state).padding(12).activityBackgroundTint(W_BG).activitySystemActionForegroundColor(.white)
+            LiveSperr(a: ctx.attributes, s: ctx.state, alt: ctx.isStale).padding(12).activityBackgroundTint(W_BG).activitySystemActionForegroundColor(.white)
         } dynamicIsland: { ctx in
             let s = ctx.state, reise = ctx.attributes.art == "reise"
             return DynamicIsland {
@@ -393,7 +393,7 @@ struct LiveWidget: Widget {
 }
 
 struct LiveSperr: View {
-    let a: ITCSLiveAttribute; let s: ITCSLiveAttribute.ContentState
+    let a: ITCSLiveAttribute; let s: ITCSLiveAttribute.ContentState; var alt = false
     var body: some View {
         let reise = a.art == "reise"
         VStack(alignment: .leading, spacing: 6) {
@@ -415,10 +415,11 @@ struct LiveSperr: View {
                     Text(timerInterval: Date()...max(Date(), s.zeit), countsDown: true).font(.system(size: 22, weight: .heavy)).monospacedDigit().foregroundColor(.white).multilineTextAlignment(.trailing)
                 }
             }
-            if !s.info.isEmpty { Text(s.info).font(.system(size: 11)).foregroundColor(.white.opacity(0.6)).lineLimit(1) }
+            if alt { Text("⚠︎ Nicht mehr aktuell – App öffnen").font(.system(size: 11, weight: .semibold)).foregroundColor(.orange).lineLimit(1) }
+            else if !s.info.isEmpty { Text(s.info).font(.system(size: 11)).foregroundColor(.white.opacity(0.6)).lineLimit(1) }
             #if ZUBW
-            if #available(iOS 17.0, *), let l = s.zp9 {   // 903 Zp 9 direkt vom Sperrbildschirm
-                Button(intent: Zp9Intent()) { Label(l, systemImage: "flag.checkered").font(.system(size: 14, weight: .bold)).frame(maxWidth: .infinity) }
+            if #available(iOS 17.0, *), !alt, let l = s.zp9, let u = s.zp9Url, let t = s.zp9Tok, let b = s.zp9Body {   // 903 Zp 9 direkt vom Sperrbildschirm
+                Button(intent: Zp9Intent(url: u, tok: t, body: b)) { Label(l, systemImage: "flag.checkered").font(.system(size: 14, weight: .bold)).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent).tint(.green)
             }
             #endif

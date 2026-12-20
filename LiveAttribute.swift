@@ -15,6 +15,7 @@ struct ITCSLiveAttribute: ActivityAttributes {
         var dl: Int           // Verspätung in Sekunden
         var info: String      // z. B. „noch 4 Halte“, „Kurs 30207“
         var zp9: String? = nil   // 903 Zub (SC): Beschriftung des Knopfs „Abfahrauftrag“ – nur wenn gerade möglich
+        var zp9Url: String? = nil, zp9Tok: String? = nil, zp9Body: String? = nil   // was der Knopf an den Server schickt
     }
     var art: String
     var titel: String
@@ -28,20 +29,23 @@ import AppIntents
 struct Zp9Intent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Abfahrauftrag (Zp 9)"
     static var description = IntentDescription("Gibt den Abfahrauftrag für den aktuellen Halt.")
+    @Parameter(title: "Adresse") var url: String
+    @Parameter(title: "Zugang") var tok: String
+    @Parameter(title: "Inhalt") var body: String
     init() {}
-    func perform() async throws -> some IntentResult {
-        guard let a = UserDefaults.standard.dictionary(forKey: "zp9Aktion"), let us = a["url"] as? String, let u = URL(string: us) else { return .result() }
-        var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        for (k, v) in (a["hdr"] as? [String: String]) ?? [:] { r.setValue(v, forHTTPHeaderField: k) }
-        r.httpBody = (a["body"] as? String)?.data(using: .utf8)
-        if let res = try? await URLSession.shared.data(for: r), (res.1 as? HTTPURLResponse)?.statusCode == 200 {
-            UserDefaults.standard.removeObject(forKey: "zp9Aktion")
-            #if !(FASW || LAGEW || NURLIVE || ZUBW || VEREINW)   // nur in der App (in der Widget-Erweiterung läuft das nie)
-            for act in Activity<ITCSLiveAttribute>.activities where act.attributes.art == "zub" {   // Knopf ausblenden, Hinweis zeigen
-                var st = act.content.state; st.zp9 = nil; st.info = "✓ Abfahrauftrag gegeben"; await act.update(ActivityContent(state: st, staleDate: nil))
-            }
-            #endif
+    init(url: String, tok: String, body: String) { self.url = url; self.tok = tok; self.body = body }
+    func perform() async throws -> some IntentResult {   // alles Nötige steckt im Knopf selbst – klappt in der App wie in der Widget-Erweiterung
+        guard let u = URL(string: url), u.scheme == "https" else { return .result() }
+        var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue(tok, forHTTPHeaderField: "X-ZBToken")
+        r.httpBody = body.data(using: .utf8)
+        let res = try await URLSession.shared.data(for: r)
+        let code = (res.1 as? HTTPURLResponse)?.statusCode ?? 0, j = (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any]
+        if code != 200 || j?["error"] != nil { throw NSError(domain: "ITCS", code: code, userInfo: [NSLocalizedDescriptionKey: (j?["error"] as? String) ?? "Abfahrauftrag nicht angekommen"]) }
+        #if !(FASW || LAGEW || NURLIVE || ZUBW || VEREINW)   // in der App: Knopf sofort ausblenden
+        for act in Activity<ITCSLiveAttribute>.activities where act.attributes.art == "zub" {
+            var st = act.content.state; st.zp9 = nil; st.zp9Url = nil; st.zp9Body = nil; st.info = "✓ Abfahrauftrag gegeben"; await act.update(ActivityContent(state: st, staleDate: nil))
         }
+        #endif
         return .result()
     }
 }
