@@ -17,7 +17,7 @@ jobs:
     runs-on: macos-15   # Apple-Silicon-Mac (die Intel-Macs schafft GitHub 2027 ab)
     timeout-minutes: 300
     env:
-      ALLE: "t_bogestra t_groeger t_mesenhohl t_broemmel t_nx t_hst t_hsbnrw t_sonstiges zub leitstelle fas karte fahrschule mitglieder"
+      ALLE: "t_bogestra t_groeger t_mesenhohl t_broemmel t_nx t_hst t_hsbnrw t_sonstiges zub leitstelle fas karte fahrschule mitglieder itcs"
       APPS: ${{ github.event.inputs.apps || vars.NACHT_APPS || 'fas' }}
       MODUS: ${{ github.event.inputs.modus || 'testflight' }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
