@@ -172,6 +172,9 @@ struct WebView: UIViewRepresentable {
             super.init()
             NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.imHintergrund = true; self?.lastPoll = .distantPast }
             NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.imHintergrund = false }
+            if #available(iOS 16.2, *) { NotificationCenter.default.addObserver(forName: LiveAkt.tokenNeu, object: nil, queue: .main) { [weak self] n in   // 875
+                guard let t = n.userInfo?["tok"] as? String, let art = n.userInfo?["art"] as? String, let b = Bundle.main.bundleIdentifier else { return }
+                self?.web?.evaluateJavaScript("window.itcsLiveTok && window.itcsLiveTok('\(t)','\(b)','\(art)')", completionHandler: nil) } }
             NotificationCenter.default.addObserver(forName: PushDelegate.neu, object: nil, queue: .main) { [weak self] _ in if let pj = pushJS() { self?.web?.evaluateJavaScript(pj, completionHandler: nil) } }
             NotificationCenter.default.addObserver(forName: PushDelegate.oeffnen, object: nil, queue: .main) { [weak self] n in   // Tipp auf eine Mitteilung: Adresse (relativ zum Server) öffnen
                 guard let s = n.object as? String, let u = URL(string: s.hasPrefix("http") ? s : SERVER + s), u.host == URL(string: SERVER)?.host else { return }
