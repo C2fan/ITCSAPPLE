@@ -30,6 +30,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.t-bogestra
         ITCS_MODUS: t_bogestra
         ITCS_NAME: Bogestra
+    entitlements:
+      path: t_bogestra.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: t_bogestra_widget
       embed: true
@@ -49,6 +54,11 @@ targets:
         SKIP_INSTALL: 'YES'
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE
+    entitlements:
+      path: t_bogestra_widget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - sdk: WidgetKit.framework
     - sdk: SwiftUI.framework
@@ -67,6 +77,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.t-groeger
         ITCS_MODUS: t_groeger
         ITCS_NAME: Gröger
+    entitlements:
+      path: t_groeger.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: t_groeger_widget
       embed: true
@@ -86,6 +101,11 @@ targets:
         SKIP_INSTALL: 'YES'
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE
+    entitlements:
+      path: t_groeger_widget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - sdk: WidgetKit.framework
     - sdk: SwiftUI.framework
@@ -104,6 +124,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.t-mesenhohl
         ITCS_MODUS: t_mesenhohl
         ITCS_NAME: Mesenhohl
+    entitlements:
+      path: t_mesenhohl.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: t_mesenhohl_widget
       embed: true
@@ -123,6 +148,11 @@ targets:
         SKIP_INSTALL: 'YES'
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE
+    entitlements:
+      path: t_mesenhohl_widget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - sdk: WidgetKit.framework
     - sdk: SwiftUI.framework
@@ -141,6 +171,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.t-broemmel
         ITCS_MODUS: t_broemmel
         ITCS_NAME: Brömmel
+    entitlements:
+      path: t_broemmel.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: t_broemmel_widget
       embed: true
@@ -160,6 +195,11 @@ targets:
         SKIP_INSTALL: 'YES'
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE
+    entitlements:
+      path: t_broemmel_widget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - sdk: WidgetKit.framework
     - sdk: SwiftUI.framework
@@ -178,6 +218,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.t-nx
         ITCS_MODUS: t_nx
         ITCS_NAME: NX Terminal
+    entitlements:
+      path: t_nx.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: t_nx_widget
       embed: true
@@ -197,6 +242,11 @@ targets:
         SKIP_INSTALL: 'YES'
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE
+    entitlements:
+      path: t_nx_widget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - sdk: WidgetKit.framework
     - sdk: SwiftUI.framework
@@ -215,6 +265,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.t-hst
         ITCS_MODUS: t_hst
         ITCS_NAME: HST
+    entitlements:
+      path: t_hst.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: t_hst_widget
       embed: true
@@ -234,6 +289,11 @@ targets:
         SKIP_INSTALL: 'YES'
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE
+    entitlements:
+      path: t_hst_widget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - sdk: WidgetKit.framework
     - sdk: SwiftUI.framework
@@ -252,6 +312,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.t-hsbnrw
         ITCS_MODUS: t_hsbnrw
         ITCS_NAME: HSB Terminal
+    entitlements:
+      path: t_hsbnrw.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: t_hsbnrw_widget
       embed: true
@@ -271,6 +336,11 @@ targets:
         SKIP_INSTALL: 'YES'
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE
+    entitlements:
+      path: t_hsbnrw_widget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - sdk: WidgetKit.framework
     - sdk: SwiftUI.framework
@@ -289,6 +359,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.t-sonstiges
         ITCS_MODUS: t_sonstiges
         ITCS_NAME: Sonstige
+    entitlements:
+      path: t_sonstiges.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - target: t_sonstiges_widget
       embed: true
@@ -308,6 +383,11 @@ targets:
         SKIP_INSTALL: 'YES'
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE
+    entitlements:
+      path: t_sonstiges_widget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
     dependencies:
     - sdk: WidgetKit.framework
     - sdk: SwiftUI.framework

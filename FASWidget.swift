@@ -365,6 +365,74 @@ struct VereinWidget: Widget {
 }
 #endif
 
+// =====================================================================================================  938 Widget „Dienstplan“ (Terminal-Apps)
+#if NURLIVE && !ZUBW
+struct DDienst: Codable { let datum: String; let kurs: String; let beginn: String; let ende: String; let linie: String; let farbe: String; let ab: String; let fahrten: Int }
+struct DDaten: Codable { let name: String?; let dienste: [DDienst] }
+struct DEintrag: TimelineEntry { let date: Date; let d: DDaten?; let fehler: String? }
+struct DProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DEintrag { DEintrag(date: Date(), d: DDaten(name: "Max", dienste: [DDienst(datum: "2026-12-21", kurs: "Kurs 30207", beginn: "5:12", ende: "13:40", linie: "308", farbe: "#1e6fd8", ab: "Betriebshof Engelsburg", fahrten: 14)]), fehler: nil) }
+    func getSnapshot(in context: Context, completion: @escaping (DEintrag) -> Void) { if context.isPreview { return completion(placeholder(in: context)) }; Task { completion(await laden()) } }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<DEintrag>) -> Void) { Task { let e = await laden(); completion(Timeline(entries: [e], policy: .after(Date().addingTimeInterval(30 * 60)))) } }
+    func laden() async -> DEintrag {
+        guard let raw = Ablage.lesen("dienstW"), let v = try? JSONDecoder().decode(VVerbindungD.self, from: raw), var u = URLComponents(string: v.api) else {
+            return DEintrag(date: Date(), d: nil, fehler: "Im Terminal: Einstellungen → „Dienstplan-Widget verbinden“") }
+        u.queryItems = [URLQueryItem(name: "a", value: "dienstw"), URLQueryItem(name: "k", value: v.k)]
+        guard let url = u.url else { return DEintrag(date: Date(), d: nil, fehler: "Adresse fehlt") }
+        var r = URLRequest(url: url); r.timeoutInterval = 10; r.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let res = try? await URLSession.shared.data(for: r) else { return DEintrag(date: Date(), d: nil, fehler: "Keine Verbindung") }
+        if let h = res.1 as? HTTPURLResponse, h.statusCode >= 400 { return DEintrag(date: Date(), d: nil, fehler: ((try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any])?["error"] as? String ?? "Fehler \(h.statusCode)") }
+        return DEintrag(date: Date(), d: try? JSONDecoder().decode(DDaten.self, from: res.0), fehler: nil)
+    }
+}
+struct VVerbindungD: Codable { let k: String; let api: String }
+func dTag(_ iso: String) -> String {
+    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; guard let d = f.date(from: iso) else { return iso }
+    if Calendar.current.isDateInToday(d) { return "Heute" }; if Calendar.current.isDateInTomorrow(d) { return "Morgen" }
+    let g = DateFormatter(); g.locale = Locale(identifier: "de_DE"); g.dateFormat = "EE, d. MMM"; return g.string(from: d)
+}
+struct DAnsicht: View {
+    @Environment(\.widgetFamily) var fam
+    let e: DEintrag
+    var body: some View { inhalt.containerBackground(W_BG, for: .widget) }
+    @ViewBuilder var inhalt: some View {
+        if let d = e.d {
+            let n = d.dienste.first
+            if fam == .accessoryRectangular {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(n.map { "🚌 " + dTag($0.datum) + " " + $0.beginn } ?? "🚌 Kein Dienst").font(.system(size: 13, weight: .bold))
+                    Text(n.map { $0.kurs + ($0.linie.isEmpty ? "" : " · Linie " + $0.linie) } ?? "Dienstplan").font(.system(size: 12)).lineLimit(1)
+                    if let a = n?.ab, !a.isEmpty { Text("📍 " + a).font(.system(size: 11)).lineLimit(1) }
+                }
+            } else if fam == .accessoryInline {
+                Text(n.map { "🚌 " + dTag($0.datum) + " " + $0.beginn + " · " + $0.kurs } ?? "🚌 Kein Dienst")
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("🚌 Mein Dienst").font(.system(size: 12, weight: .bold)).opacity(0.8)
+                    if let x = n {
+                        Text(dTag(x.datum) + " · " + x.beginn).font(.system(size: 20, weight: .heavy))
+                        HStack(spacing: 6) { if !x.linie.isEmpty { WLinie(n: x.linie, col: x.farbe, gross: 13) }; Text(x.kurs).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
+                        if !x.ab.isEmpty { Text("📍 " + x.ab).font(.system(size: 11)).lineLimit(1).opacity(0.85) }
+                        if fam != .systemSmall { Text("bis ca. \(x.ende) · \(x.fahrten) Fahrten").font(.system(size: 11)).opacity(0.7) }
+                        if fam == .systemLarge || fam == .systemMedium { ForEach(Array(d.dienste.dropFirst().prefix(fam == .systemLarge ? 3 : 1).enumerated()), id: \.offset) { _, y in
+                            Text(dTag(y.datum) + " " + y.beginn + " · " + y.kurs).font(.system(size: 11)).lineLimit(1).opacity(0.75) } }
+                    } else { Text("Kein Dienst geplant").font(.system(size: 14, weight: .semibold)) }
+                    Spacer(minLength: 0)
+                }.foregroundColor(.white)
+            }
+        } else { Text(e.fehler ?? "Keine Daten").font(.caption).foregroundColor(.white.opacity(0.85)) }
+    }
+}
+struct DienstWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ITCSDienst", provider: DProvider()) { e in DAnsicht(e: e) }
+            .configurationDisplayName("Dienstplan")
+            .description("Dein nächster Dienst mit Uhrzeit, Kurs, Linie und Ort.")
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline])
+    }
+}
+#endif
+
 // =====================================================================================================  Live-Aktivität (Reisebegleiter / Fahrerterminal)
 #if FASW || NURLIVE
 struct LiveWidget: Widget {
@@ -461,6 +529,9 @@ struct ITCSWidgets: WidgetBundle {
         #else
         LiveWidget()
         if #available(iOSApplicationExtension 18.0, *) { AktionControl() }
+        #if NURLIVE && !ZUBW
+        DienstWidget()
+        #endif
         #endif
     }
 }

@@ -11,6 +11,7 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
 
     func applicationWillTerminate(_ app: UIApplication) {   // App weggewischt: Zub-Live-Aktivität sofort beenden
         let fertig = DispatchSemaphore(value: 0)
+        guard #available(iOS 16.2, *) else { return }
         Task.detached { for a in Activity<ITCSLiveAttribute>.activities where a.attributes.art == "zub" { await a.end(nil, dismissalPolicy: .immediate) }; fertig.signal() }
         _ = fertig.wait(timeout: .now() + 2)
     }
