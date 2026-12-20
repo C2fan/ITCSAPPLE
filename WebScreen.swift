@@ -120,7 +120,8 @@ struct WebView: UIViewRepresentable {
         let uc = WKUserContentController()
         uc.add(context.coordinator, name: "itcsGeo")
         uc.add(context.coordinator, name: "itcsBg")
-        if MODUS == "fas" { uc.add(context.coordinator, name: "itcsWidget") }   // Abfahrten für das iPhone-Widget
+        if MODUS == "fas" || MODUS == "alle" { uc.add(context.coordinator, name: "itcsWidget") }   // Abfahrten für das iPhone-Widget
+        uc.add(context.coordinator, name: "itcsWecker")   // 883 Aussteige-Wecker
         if MODUS == "leitstelle" { uc.add(context.coordinator, name: "itcsLage") }   // 862 Lage-Widget verbinden
         uc.add(context.coordinator, name: "itcsLive")   // 858/859 Live-Aktivität
         uc.addUserScript(WKUserScript(source: "window.__itcsNative = true; try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch(e) {}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -184,6 +185,7 @@ struct WebView: UIViewRepresentable {
         // --- Standort: die Seite ruft navigator.geolocation auf → hier nativ erfüllt (nur einmal fragen)
         func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == "itcsWidget" { widgetSpeichern(message.body); return }
+            if message.name == "itcsWecker" { if let j = message.body as? [String: Any] { weckerStellen(j) }; return }
             if message.name == "itcsLage" { lageSpeichern(message.body); return }
             if message.name == "itcsLive" { if let j = message.body as? [String: Any] { WatchBruecke.shared.senden(j); if #available(iOS 16.2, *) { LiveAkt.run(j) } }; return }   // + Apple Watch
             if message.name == "itcsBg" {

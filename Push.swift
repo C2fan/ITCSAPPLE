@@ -50,3 +50,16 @@ func pushJS() -> String? {
     let b = Bundle.main.bundleIdentifier ?? ""
     return "window.ITCS_PUSH = { tok: '\(t)', bundle: '\(b)', app: '\(MODUS)' }; try { dispatchEvent(new CustomEvent('itcs-push', { detail: window.ITCS_PUSH })); } catch (e) {}"
 }
+
+// 883 Aussteige-Wecker: lokale Erinnerung (klingelt auch bei geschlossener App); die Seite stellt sie bei jeder neuen Prognose neu
+func weckerStellen(_ j: [String: Any]) {
+    let c = UNUserNotificationCenter.current(), id = "itcs-wecker-" + ((j["id"] as? String) ?? "reise")
+    c.removePendingNotificationRequests(withIdentifiers: [id])
+    if (j["op"] as? String) == "weg" { return }
+    guard let at = (j["at"] as? Double) ?? (j["at"] as? Int).map(Double.init) else { return }
+    let rest = Date(timeIntervalSince1970: at / 1000).timeIntervalSinceNow
+    guard rest > 5, rest < 12 * 3600 else { return }
+    let n = UNMutableNotificationContent(); n.title = (j["titel"] as? String) ?? "Gleich aussteigen"; n.body = (j["text"] as? String) ?? ""; n.sound = .default
+    if #available(iOS 15.0, *) { n.interruptionLevel = .timeSensitive }
+    c.add(UNNotificationRequest(identifier: id, content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: rest, repeats: false)))
+}
