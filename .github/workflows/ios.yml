@@ -146,7 +146,7 @@ jobs:
               rm -rf build/$k.xcarchive
               if xcodebuild -project ITCS.xcodeproj -scheme $k -configuration Release -destination 'generic/platform=iOS' -archivePath build/$k.xcarchive archive $AUTH \
                 DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY="Apple Development" \
-                CURRENT_PROJECT_VERSION=$BN ITCS_REPO=${{ github.repository }} > arch-$k.log 2>&1; then gebaut=1; break; fi
+                CURRENT_PROJECT_VERSION=$BN MARKETING_VERSION=$MV ITCS_REPO=${{ github.repository }} > arch-$k.log 2>&1; then gebaut=1; break; fi
               grep -qE "mobileprovision|Provisioning profile|No profiles for" arch-$k.log || break
               echo "Versuch $v: Profil noch nicht da – nochmal"; sleep 20
             done
