@@ -353,8 +353,6 @@ struct LiveSperr: View {
 }
 #endif
 
-// =====================================================================================================  Bündel je App
-@main
 // =====================================================================================================  877/940 Kontrollzentrum & Action-Taste (ab iOS 18)
 // Terminal: „Sprechwunsch“ · Zub-App: „Abfahrauftrag (Zp 9)“. Öffnet die App und führt die Aktion dort aus (Zp 9 wird in der App noch per Wischen bestätigt).
 #if NURLIVE || ZUBW
@@ -374,6 +372,8 @@ struct AktionControl: ControlWidget {
 }
 #endif
 
+// =====================================================================================================  Bündel je App
+@main
 struct ITCSWidgets: WidgetBundle {
     var body: some Widget {
         #if FASW
