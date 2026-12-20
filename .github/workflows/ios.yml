@@ -61,6 +61,8 @@ jobs:
           W=$(find . -name 'FASWidget.swift' -not -path './.git/*' -not -path './WidgetSources/*' | head -1); [ -n "$W" ] && cp "$W" WidgetSources/
           cp Sources/LiveAttribute.swift Sources/Gemeinsam.swift WidgetSources/
           cp Sources/Gemeinsam.swift WatchSources/; cp Sources/Gemeinsam.swift WatchWidgetSources/
+          SB=$(find . -type d -name 'Settings.bundle' -not -path './.git/*' -not -path './Sources/*' | head -1); [ -n "$SB" ] && cp -R "$SB" Sources/   # 978 iPhone-Einstellungen
+          for L in $(find . -type d -name '*.lproj' -path '*Lokal/*' -not -path './.git/*' -not -path './Sources/*'); do cp -R "$L" Sources/; mkdir -p "WidgetSources/$(basename $L)"; cp "$L/Localizable.strings" "WidgetSources/$(basename $L)/" 2>/dev/null || true; done   # 979 Sprachen
           PV=$(find . -name 'PrivacyInfo.xcprivacy' -not -path './.git/*' -not -path './Sources/*' -not -path './WidgetSources/*' | head -1); cp "$PV" Sources/; cp "$PV" WidgetSources/
           for f in Info.plist WidgetInfo.plist WatchInfo.plist project.yml asc.py; do
             P=$(find . -name "$f" -not -path './.git/*' -not -path './Sources/*' -not -path './build/*' | head -1); [ -n "$P" ] && [ "$P" != "./$f" ] && cp "$P" "$f"
@@ -116,7 +118,7 @@ jobs:
         run: |
           set -o pipefail
           KP="$RUNNER_TEMP/AuthKey.p8"; mkdir -p ~/.appstoreconnect/private_keys; cp "$KP" ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8; AUTH="-allowProvisioningUpdates -authenticationKeyPath $KP -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
-          BN=$(( ${{ github.run_number }} + 100 )); MV=$(awk -F"'" '/MARKETING_VERSION/{print $2; exit}' project.yml); [ -z "$MV" ] && MV=1.0
+          BN=$(( ${{ github.run_number }} + 100 )); MV=$(awk -F"'" '/MARKETING_VERSION/{print $2; exit}' project.yml); [ -z "$MV" ] && MV=1.0; if [ -f ITCS-VERSION ]; then V=$(tr -dc '0-9' < ITCS-VERSION); [ -n "$V" ] && MV="$((10#$V / 100)).$(printf '%02d' $((10#$V % 100)))"; fi; echo "Version: $MV (Build $BN)" >> $GITHUB_STEP_SUMMARY   # 929 eine Versionsnummer überall
           cat > ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
