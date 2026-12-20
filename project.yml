@@ -330,6 +330,9 @@ targets:
     - target: zub_watch
       embed: true
       codeSign: true
+      copy:
+        destination: productsDirectory
+        subpath: $(CONTENTS_FOLDER_PATH)/Watch
     - target: zub_widget
       embed: true
       codeSign: true
@@ -375,6 +378,9 @@ targets:
     - target: leitstelle_watch
       embed: true
       codeSign: true
+      copy:
+        destination: productsDirectory
+        subpath: $(CONTENTS_FOLDER_PATH)/Watch
     - target: leitstelle_widget
       embed: true
       codeSign: true
@@ -425,6 +431,9 @@ targets:
     - target: fas_watch
       embed: true
       codeSign: true
+      copy:
+        destination: productsDirectory
+        subpath: $(CONTENTS_FOLDER_PATH)/Watch
     - target: fas_widget
       embed: true
       codeSign: true
