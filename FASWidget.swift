@@ -49,7 +49,7 @@ struct WDaten: Codable { let halt: String; let halts: [String]?; let stops: [Str
 struct WRt: Codable { let b: String; let i: Int; let dl: Int?; let nx: Int?; let skip: [Int]? }
 struct WLive: Codable { let v: String?; let rt: [WRt]; let cx: [String]? }
 struct WZeile: Hashable { let n: String; let col: String; let d: String; let zeit: Date; let live: Bool; let dl: Int }
-struct WEintrag: TimelineEntry { let date: Date; let halt: String; let zeilen: [WZeile]; let hinweis: String? }
+struct WEintrag: TimelineEntry { let date: Date; let halt: String; let zeilen: [WZeile]; let hinweis: String?; var key = ""; var richtung: String? = nil; var mehrHalte = false; var mehrRicht = false }
 
 func wLaden() -> WDaten? {
     guard let d = Ablage.lesen("fasWidget") else { return nil }
@@ -86,13 +86,40 @@ struct HaltWahl: WidgetConfigurationIntent {
     @Parameter(title: "Nur Richtung", description: "Teil des Ziels, z. B. Hattingen – leer = alle") var richtung: String?
 }
 
+// 1055 Im Widget umschalten (ohne App): ▶ nächste Haltestelle, ⇄ Richtung – Auswahl je Widget-Einstellung in der Erweiterung gemerkt
+struct WUmschalten: AppIntent {
+    static var title: LocalizedStringResource = "Abfahrten umschalten"
+    static var isDiscoverable = false
+    @Parameter(title: "Widget") var key: String
+    @Parameter(title: "Was") var was: String
+    init() {}
+    init(key: String, was: String) { self.key = key; self.was = was }
+    func perform() async throws -> some IntentResult {
+        let d = UserDefaults.standard
+        if was == "ri" { d.set(d.integer(forKey: "wri|" + key) + 1, forKey: "wri|" + key) }
+        else { d.set(d.integer(forKey: "wh|" + key) + 1, forKey: "wh|" + key); d.set(0, forKey: "wri|" + key) }
+        return .result()
+    }
+}
+func wAuswahl(_ c: HaltWahl, _ w: WDaten) -> (key: String, halt: String?, mehrHalte: Bool) {
+    let key = [c.halt?.id ?? "", c.linien ?? "", c.richtung ?? ""].joined(separator: "|")
+    let hs = (w.halts ?? [w.halt]).filter { !$0.isEmpty }
+    guard hs.count > 1 else { return (key, c.halt?.id, false) }
+    let basis = hs.firstIndex(of: c.halt?.id ?? "") ?? 0, n = UserDefaults.standard.integer(forKey: "wh|" + key)
+    return (key, hs[((basis + n) % hs.count + hs.count) % hs.count], true)
+}
+func wRichtungen(_ deps: [WDep], linien: Set<String>) -> [String] {
+    var r: [String] = []; for x in deps { if !linien.isEmpty && !linien.contains(x.n.lowercased()) { continue }; let d = x.d ?? ""; if !d.isEmpty && !r.contains(d) { r.append(d) } }; return Array(r.prefix(6))
+}
+
 func wZeilen(_ deps: [WDep], _ w: WDaten, _ live: WLive?, ab: Date, linien: Set<String>, richtung: String) -> [WZeile] {
     var rt: [String: WRt] = [:]; for x in live?.rt ?? [] { rt["\(x.b):\(x.i)"] = x }
     let cx = Set(live?.cx ?? []), alt = Date().timeIntervalSince1970 * 1000 - w.t > 20 * 60 * 1000
     var out: [WZeile] = []
     for x in deps {
         if !linien.isEmpty && !linien.contains(x.n.lowercased()) { continue }
-        if !richtung.isEmpty && !(x.d ?? "").lowercased().contains(richtung) { continue }
+        if richtung.hasPrefix("=") { if (x.d ?? "").lowercased() != String(richtung.dropFirst()) { continue } }
+        else if !richtung.isEmpty && !(x.d ?? "").lowercased().contains(richtung) { continue }
         let gk = "\(x.b):\(x.i)"; if cx.contains(gk) { continue }
         var ms = x.p, lv = false, dl = 0
         if let r = rt[gk] {
@@ -118,18 +145,25 @@ struct WProvider: AppIntentTimelineProvider {
         let l = Set((c.linien ?? "").lowercased().split(whereSeparator: { $0 == " " || $0 == "," || $0 == ";" }).map(String.init))
         return (l, (c.richtung ?? "").trimmingCharacters(in: .whitespaces).lowercased())
     }
+    // 1055: gewählte Haltestelle/Richtung aus dem Umschalten im Widget
+    func wahl(_ c: HaltWahl, _ w: WDaten) -> (String, [WDep], Set<String>, String, String, String?, Bool, Bool) {
+        let a = wAuswahl(c, w), (h, d) = w.deps(fuer: a.halt), (l, r0) = filter(c)
+        var r = r0, rl: String? = nil, mehrR = false
+        if r0.isEmpty { let R = wRichtungen(d, linien: l); if R.count > 1 { mehrR = true; let i = UserDefaults.standard.integer(forKey: "wri|" + a.key) % (R.count + 1); if i > 0 { rl = R[i - 1]; r = "=" + R[i - 1].lowercased() } } }
+        return (h, d, l, r, a.key, rl, a.mehrHalte, mehrR)
+    }
     func snapshot(for c: HaltWahl, in context: Context) async -> WEintrag {
         guard let w = wLaden() else { return placeholder(in: context) }
-        let (h, d) = w.deps(fuer: c.halt?.id), (l, r) = filter(c)
+        let (h, d, l, r, k, rl, mh, mr) = wahl(c, w)
         var live: WLive? = nil; if !context.isPreview { live = await wLive(w) }
-        return WEintrag(date: Date(), halt: h, zeilen: wZeilen(d, w, live, ab: Date(), linien: l, richtung: r), hinweis: nil)
+        return WEintrag(date: Date(), halt: h, zeilen: wZeilen(d, w, live, ab: Date(), linien: l, richtung: r), hinweis: nil, key: k, richtung: rl, mehrHalte: mh, mehrRicht: mr)
     }
     func timeline(for c: HaltWahl, in context: Context) async -> Timeline<WEintrag> {
         let jetzt = Date()
         guard let w = wLaden() else {
             return Timeline(entries: [WEintrag(date: jetzt, halt: "Fahrgastinfo", zeilen: [], hinweis: "In der App eine Haltestelle öffnen → „Widget“ → „Zu meinen iPhone-Widgets“.")], policy: .after(jetzt.addingTimeInterval(30 * 60)))
         }
-        let (h, d) = w.deps(fuer: c.halt?.id), (l, r) = filter(c), live = await wLive(w)
+        let (h, d, l, r, k, rl, mh, mr) = wahl(c, w), live = await wLive(w)
         var hinweis: String? = nil
         let vA = (live?.v ?? "").split(separator: ".").first.map(String.init) ?? "", vB = (w.v ?? "").split(separator: ".").first.map(String.init) ?? ""
         if !vA.isEmpty && !vB.isEmpty && vA != vB { hinweis = "Fahrplan geändert – App kurz öffnen" }
@@ -138,7 +172,7 @@ struct WProvider: AppIntentTimelineProvider {
         for m in 0..<30 {
             let t = min0.addingTimeInterval(Double(m) * 60), z = wZeilen(d, w, live, ab: t, linien: l, richtung: r)
             var hh = hinweis; if z.isEmpty && hh == nil { hh = jetzt.timeIntervalSince1970 * 1000 - w.t > 8 * 3600 * 1000 ? "App kurz öffnen zum Aktualisieren" : "Zurzeit keine Abfahrt" }
-            entries.append(WEintrag(date: t, halt: h, zeilen: z, hinweis: hh))
+            entries.append(WEintrag(date: t, halt: h, zeilen: z, hinweis: hh, key: k, richtung: rl, mehrHalte: mh, mehrRicht: mr))
         }
         return Timeline(entries: entries, policy: .after(jetzt.addingTimeInterval(10 * 60)))
     }
@@ -163,6 +197,17 @@ struct WAnsicht: View {
                     .frame(width: 18, height: 18).background(Circle().fill(Color(red: 1, green: 0.84, blue: 0)))
                 Text(e.halt).font(.system(size: 13, weight: .bold)).foregroundColor(.white).lineLimit(1)
                 Spacer(minLength: 0)
+                if e.mehrRicht {   // 1055 Richtung umschalten
+                    Button(intent: WUmschalten(key: e.key, was: "ri")) {
+                        Text(e.richtung.map { "→ " + $0 } ?? "⇄ alle").font(.system(size: 10, weight: .semibold)).lineLimit(1).frame(maxWidth: fam == .systemSmall ? 52 : 120)
+                            .padding(.horizontal, 6).padding(.vertical, 3).background(Capsule().fill(Color.white.opacity(0.15)))
+                    }.buttonStyle(.plain).foregroundColor(.white)
+                }
+                if e.mehrHalte {   // 1055 nächste Haltestelle
+                    Button(intent: WUmschalten(key: e.key, was: "h")) {
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).frame(width: 22, height: 20).background(Capsule().fill(Color.white.opacity(0.15)))
+                    }.buttonStyle(.plain).foregroundColor(.white)
+                }
             }
             if e.zeilen.isEmpty {
                 Spacer(minLength: 0)
@@ -299,9 +344,30 @@ struct LageWidget: Widget {
 
 // =====================================================================================================  943/965 Widget „Verein“ (Mitglieder-App)
 #if VEREINW
-struct VEinsatz: Codable { let datum: String; let titel: String; let posten: String; let st: String; let treff: String? }
+struct VEinsatz: Codable { let datum: String; let titel: String; let posten: String; let st: String; let treff: String?; var zeit: String? = nil; var fid: String? = nil }
 struct VHeute: Codable { let titel: String; let treff: String? }
-struct VDaten: Codable { let name: String?; let einsatz: VEinsatz?; let offen: Int; let heute: VHeute? }
+struct VAnfrage: Codable { let fid: String; let f: String; let datum: String; let titel: String; let posten: String }
+struct VDaten: Codable { let name: String?; let einsatz: VEinsatz?; let offen: Int; let heute: VHeute?; var anfrage: VAnfrage? = nil }
+
+// 1075 Einsatzanfrage direkt im Widget zu-/absagen
+struct VAntwort: AppIntent {
+    static var title: LocalizedStringResource = "Einsatz zu-/absagen"
+    static var isDiscoverable = false
+    @Parameter(title: "Fahrt") var fid: String
+    @Parameter(title: "Posten") var f: String
+    @Parameter(title: "Wahl") var wahl: String
+    init() {}
+    init(fid: String, f: String, wahl: String) { self.fid = fid; self.f = f; self.wahl = wahl }
+    func perform() async throws -> some IntentResult {
+        guard let raw = Ablage.lesen("vereinW"), let v = try? JSONDecoder().decode(VVerbindung.self, from: raw), var u = URLComponents(string: v.api) else { return .result() }
+        u.queryItems = [URLQueryItem(name: "a", value: "vwidgetantwort")]
+        guard let url = u.url else { return .result() }
+        var r = URLRequest(url: url, timeoutInterval: 15); r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["k": v.k, "fid": fid, "f": f, "wahl": wahl])
+        _ = try? await URLSession.shared.data(for: r)
+        return .result()   // danach zeichnet iOS das Widget neu (holt den neuen Stand)
+    }
+}
 struct VEintrag: TimelineEntry { let date: Date; let d: VDaten?; let fehler: String? }
 struct VVerbindung: Codable { let k: String; let api: String }
 
@@ -343,7 +409,14 @@ struct VAnsicht: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack { Text("🚂 Verein").font(.system(size: 13, weight: .bold)); Spacer(); if d.offen > 0 { Text("✋ \(d.offen)").font(.system(size: 12, weight: .heavy)).padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Color.orange)) } }
                     if let h = d.heute { Text("Heute: " + h.titel).font(.system(size: 11, weight: .semibold)).lineLimit(1).opacity(0.9) }
-                    if let x = d.einsatz {
+                    if let a = d.anfrage, fam != .systemSmall || d.einsatz?.st == "angefragt" {   // 1075 offene Anfrage mit Knöpfen
+                        Text("✋ " + a.posten + " · " + vDatum(a.datum)).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                        Text(a.titel).font(.system(size: 11)).lineLimit(1).opacity(0.85)
+                        HStack(spacing: 6) {
+                            Button(intent: VAntwort(fid: a.fid, f: a.f, wahl: "zusage")) { Text("✅ Zusagen").font(.system(size: 12, weight: .bold)).frame(maxWidth: .infinity).padding(.vertical, 5).background(RoundedRectangle(cornerRadius: 8).fill(Color.green.opacity(0.85))) }.buttonStyle(.plain)
+                            Button(intent: VAntwort(fid: a.fid, f: a.f, wahl: "absage")) { Text("❌ Absagen").font(.system(size: 12, weight: .bold)).frame(maxWidth: .infinity).padding(.vertical, 5).background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.2))) }.buttonStyle(.plain)
+                        }
+                    } else if let x = d.einsatz {
                         Text(vDatum(x.datum)).font(.system(size: 20, weight: .heavy))
                         Text(x.posten + (x.st == "angefragt" ? " (Anfrage)" : "")).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                         Text(x.titel).font(.system(size: 12)).lineLimit(fam == .systemSmall ? 1 : 2).opacity(0.85)
@@ -434,13 +507,20 @@ struct DienstWidget: Widget {
 #endif
 
 // =====================================================================================================  Live-Aktivität (Reisebegleiter / Fahrerterminal)
-#if FASW || NURLIVE
+#if FASW || NURLIVE || LAGEW || VEREINW
 struct LiveWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ITCSLiveAttribute.self) { ctx in
             LiveSperr(a: ctx.attributes, s: ctx.state, alt: ctx.isStale).padding(12).activityBackgroundTint(W_BG).activitySystemActionForegroundColor(.white)
         } dynamicIsland: { ctx in
-            let s = ctx.state, reise = ctx.attributes.art == "reise"
+            let s = ctx.state, reise = ctx.attributes.art == "reise", art = ctx.attributes.art
+            if art == "lage" {   // 1023 Lage der Leitstelle
+                return DynamicIsland {
+                    DynamicIslandExpandedRegion(.leading) { WLinie(n: s.linie, col: s.farbe, gross: 14).padding(.leading, 4) }
+                    DynamicIslandExpandedRegion(.center) { Text(s.ziel).font(.system(size: 14, weight: .semibold)).lineLimit(1) }
+                    DynamicIslandExpandedRegion(.bottom) { VStack(alignment: .leading, spacing: 2) { Text(s.halt).font(.system(size: 13, weight: .bold)).lineLimit(1); Text(s.info).font(.system(size: 11)).opacity(0.75).lineLimit(1) }.frame(maxWidth: .infinity, alignment: .leading) }
+                } compactLeading: { Text("🖥").font(.system(size: 13)) } compactTrailing: { Text(s.linie).font(.system(size: 12, weight: .heavy)).foregroundColor(Color(hex: s.farbe)).lineLimit(1) } minimal: { Text(s.linie).font(.system(size: 10, weight: .heavy)).foregroundColor(Color(hex: s.farbe)).lineLimit(1) }
+            }
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { WLinie(n: s.linie, col: s.farbe, gross: 14).padding(.leading, 4) }
                 DynamicIslandExpandedRegion(.trailing) { Text(timerInterval: Date()...max(Date(), s.zeit), countsDown: true).font(.system(size: 18, weight: .bold)).monospacedDigit().frame(maxWidth: 80).multilineTextAlignment(.trailing) }
@@ -463,8 +543,30 @@ struct LiveWidget: Widget {
 struct LiveSperr: View {
     let a: ITCSLiveAttribute; let s: ITCSLiveAttribute.ContentState; var alt = false
     var body: some View {
+        if a.art == "lage" { lage } else if a.art == "verein" { verein } else { normal }
+    }
+    var lage: some View {   // 1023 Lage der Leitstelle auf dem Sperrbildschirm
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) { WLinie(n: s.linie, col: s.farbe, gross: 15); Text(s.ziel).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1); Spacer(); Text(wUhr(s.zeit)).font(.system(size: 11)).foregroundColor(.white.opacity(0.5)) }
+            Text(s.halt).font(.system(size: 16, weight: .bold)).foregroundColor(.white).lineLimit(1)
+            Text(alt ? "⚠︎ Nicht mehr aktuell – Leitstellen-App öffnen" : s.info).font(.system(size: 11, weight: alt ? .semibold : .regular)).foregroundColor(alt ? .orange : .white.opacity(0.65)).lineLimit(1)
+        }
+    }
+    var verein: some View {   // 1081 Einsatztag (Mitglieder-App)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) { Text("🚂").font(.system(size: 18)); Text(s.ziel).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1); Spacer()
+                if s.zeit > Date() { Text(timerInterval: Date()...s.zeit, countsDown: true).font(.system(size: 18, weight: .heavy)).monospacedDigit().foregroundColor(.white).multilineTextAlignment(.trailing).frame(maxWidth: 90) } }
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 1) { Text("Treffpunkt").font(.system(size: 11)).foregroundColor(.white.opacity(0.6)); Text(s.halt.isEmpty ? "–" : s.halt).font(.system(size: 15, weight: .bold)).foregroundColor(.white).lineLimit(2) }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) { Text("Uhrzeit").font(.system(size: 11)).foregroundColor(.white.opacity(0.6)); Text(wUhr(s.zeit)).font(.system(size: 15, weight: .bold)).foregroundColor(.white) }
+            }
+            Text(s.info).font(.system(size: 12, weight: .semibold)).foregroundColor(Color(red: 1, green: 0.8, blue: 0.4)).lineLimit(1)
+        }
+    }
+    var normal: some View {
         let reise = a.art == "reise"
-        VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 WLinie(n: s.linie, col: s.farbe, gross: 15)
                 Text(s.ziel).font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
@@ -524,8 +626,10 @@ struct ITCSWidgets: WidgetBundle {
         LiveWidget()
         #elseif LAGEW
         LageWidget()
+        LiveWidget()   // 1023
         #elseif VEREINW
         VereinWidget()
+        LiveWidget()   // 1081
         #else
         LiveWidget()
         if #available(iOSApplicationExtension 18.0, *) { AktionControl() }

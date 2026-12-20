@@ -29,6 +29,8 @@ struct WebScreen: View {
     @State private var adrDlg = false
     @State private var adrNeu = ""
     @State private var neuBuild = 0   // 867: neuere Version in TestFlight
+    @State private var hinweis: String? = nil   // 1023/1096 kurze Rückmeldung aus dem Menü
+    @State private var lageAn = false
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -76,6 +78,14 @@ struct WebScreen: View {
                 if let z = zurueck { Button("◀︎ Zur Übersicht (alle Bereiche)") { z() } }
                 Button("Neu laden") { model.neuLaden() }
                 if MODUS.hasPrefix("t_") || MODUS == "zub" || MODUS == "alle" { Button("🔊 Lautsprecher wählen (Bluetooth/AirPlay)") { Lautsprecher.waehlen() } }   // 1033
+                if MODUS == "leitstelle" { if #available(iOS 16.2, *) {   // 1023 Lage in der Dynamic Island / auf dem Sperrbildschirm
+                    Button(lageAn ? "🚨 Lage vom Sperrbildschirm nehmen" : "🚨 Lage auf den Sperrbildschirm") {
+                        Task { if lageAn { await LageLA.beenden(); lageAn = false; hinweis = "Lage-Anzeige beendet" } else { if let f = await LageLA.starten() { hinweis = f } else { lageAn = true; hinweis = "✓ Lage läuft jetzt auf dem Sperrbildschirm und in der Dynamic Island" } } }
+                    }
+                } }
+                Button(SSO.an ? "🔑 Eine Anmeldung für alle Apps: An (ausschalten)" : "🔑 Eine Anmeldung für alle ITCS-Apps einschalten") {   // 1096
+                    SSO.an.toggle(); hinweis = SSO.an ? "✓ Ab jetzt: einmal anmelden – die anderen ITCS-Apps auf diesem iPhone übernehmen die Anmeldung beim nächsten Öffnen" : "Anmeldungen werden nicht mehr geteilt"; model.neuLaden()
+                }
                 Button("Zur Startseite des Bereichs") { if let u = URL(string: bereich.url) { model.fehler = nil; model.web?.load(URLRequest(url: u)) } }
                 Button("Adresse ändern …") { adrNeu = model.web?.url?.absoluteString ?? bereich.url; adrDlg = true }
                 Button("In Safari öffnen") { if let u = model.web?.url ?? URL(string: bereich.url) { UIApplication.shared.open(u) } }
@@ -92,7 +102,10 @@ struct WebScreen: View {
             Button("Standard wiederherstellen") { UserDefaults.standard.removeObject(forKey: "adresse." + bereich.id); if let x = URL(string: APPS[bereich.id]?.url ?? TERMINALS.first(where: { $0.id == bereich.id })?.url ?? bereich.url) { model.web?.load(URLRequest(url: x)) } }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Startadresse dieser App (wird gemerkt).") }
+        .alert(hinweis ?? "", isPresented: Binding(get: { hinweis != nil }, set: { if !$0 { hinweis = nil } })) { Button("OK", role: .cancel) {} }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in vordergrund() }
         .onOpenURL { url in   // Tipp auf das iPhone-Widget → Halttafel dieser Haltestelle
+            if url.host == "ziel", let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "q" })?.value { zielOeffnen(q); return }   // 1064 Teilen-Erweiterung
             if let z = qrZiel(url, basis: bereich.url) { model.fehler = nil; model.web?.load(URLRequest(url: z)); return }   // 974 Einrichten per QR
             if url.host == "aktion", let k = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "k" })?.value, k.range(of: "^[a-z0-9]{1,20}$", options: .regularExpression) != nil {
                 model.aktion = k; model.aktionAusfuehren(); return }   // 877/940 Kontrollzentrum / Action-Taste
@@ -100,9 +113,55 @@ struct WebScreen: View {
                   let u = URL(string: ohneHash(model.web?.url?.absoluteString ?? bereich.url) + "#/tafel?halt=" + kodiert(h)) else { return }
             model.fehler = nil; model.web?.load(URLRequest(url: u))
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true; vordergrund() }
         .task { neuBuild = await tfNeuerBuild() }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
+extension WebScreen {
+    func vordergrund() {
+        if #available(iOS 16.2, *) {
+            if MODUS == "mitglieder" || MODUS == "alle" { EinsatzLA.pruefen() }   // 1081
+            if MODUS == "leitstelle" { lageAn = LageLA.laeuft; if lageAn { LageLA.auffrischen() } }   // 1023
+        }
+        if MODUS == "fas" || MODUS == "alle", let d = Ablage.lesen("teilenZiel"), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let q = j["q"] as? String, let t = j["t"] as? Double, Date().timeIntervalSince1970 - t < 600 {   // 1064 falls die Teilen-Erweiterung die App nicht selbst öffnen konnte
+            Ablage.setzen(nil, "teilenZiel"); DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { zielOeffnen(q) } }
+    }
+    func zielOeffnen(_ q: String) {   // 1064 geteilte Adresse/Ort → Verbindung dorthin
+        Ablage.setzen(nil, "teilenZiel")
+        let basis = ohneHash(model.web?.url?.absoluteString ?? bereich.url)
+        guard basis.contains("/ris"), let u = URL(string: basis + "#/ziel?q=" + kodiert(String(q.prefix(500)))) else { return }
+        model.fehler = nil; model.web?.load(URLRequest(url: u))
+    }
+}
+
+// 1096 Eine Anmeldung für alle ITCS-Apps: Anmelde-Schlüssel der Seiten liegen zusätzlich im gemeinsamen Schlüsselbund.
+// Öffnet man eine andere ITCS-App, übernimmt sie fehlende Anmeldungen von dort. Schalter im Menü (gilt für alle Apps), Standard aus.
+enum SSO {
+    static var an: Bool {
+        get { Ablage.lesen("ssoAn").map { String(decoding: $0, as: UTF8.self) == "1" } ?? false }
+        set { Ablage.setzen(newValue ? Data("1".utf8) : nil, "ssoAn"); if !newValue { Ablage.setzen(nil, "sso") } }
+    }
+    static var daten: [String: String] { Ablage.lesen("sso").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] } ?? [:] }
+    static func merken(_ k: String, _ v: String?) {
+        guard an, k.count < 80 else { return }
+        var d = daten; if let v, v != "\"\"", !v.isEmpty { d[k] = String(v.prefix(4000)) } else { d.removeValue(forKey: k) }
+        if let x = try? JSONSerialization.data(withJSONObject: d) { Ablage.setzen(x, "sso") }
+    }
+    static var js: String? {
+        guard an, let j = try? JSONSerialization.data(withJSONObject: daten), let js = String(data: j, encoding: .utf8) else { return nil }
+        return """
+        (function(){ var D = \(js), RX = /^(itcs\\.ls\\.sess|itcs\\.t\\.[^.]+\\.(ttoken|tsub)|hsbzub\\.(tok|name|rolle)|hsbVTok|itcs\\.fs\\.[^.]+\\.token)$/;
+          try { for (var k in D) { if (!RX.test(k)) continue; var v = localStorage.getItem(k); if (v == null || v === '' || v === '""') localStorage.setItem(k, D[k]); } } catch (e) {}
+          var S = Storage.prototype, si = S.setItem, ri = S.removeItem;
+          function post(k, v) { try { window.webkit.messageHandlers.itcsSSO.postMessage({ k: k, v: v }); } catch (e) {} }
+          S.setItem = function (k, v) { si.apply(this, arguments); try { if (this === window.localStorage && RX.test(String(k))) post(String(k), String(v)); } catch (e) {} };
+          S.removeItem = function (k) { ri.apply(this, arguments); try { if (this === window.localStorage && RX.test(String(k))) post(String(k), null); } catch (e) {} };
+          try { for (var i = 0; i < localStorage.length; i++) { var kk = localStorage.key(i); if (RX.test(kk) && !(kk in D)) post(kk, localStorage.getItem(kk)); } } catch (e) {}
+        })();
+        """
     }
 }
 
@@ -128,6 +187,8 @@ struct WebView: UIViewRepresentable {
         if MODUS == "mitglieder" { uc.add(context.coordinator, name: "itcsVerein") }   // 943/965 Vereins-Widget verbinden
         if MODUS.hasPrefix("t_") || MODUS == "alle" { uc.add(context.coordinator, name: "itcsDienst") }   // 938 Dienstplan-Widget verbinden   // 943/965 Vereins-Widget verbinden
         uc.add(context.coordinator, name: "itcsLive")   // 858/859 Live-Aktivität
+        uc.add(context.coordinator, name: "itcsSSO")   // 1096 eine Anmeldung für alle Apps
+        if let sj = SSO.js { uc.addUserScript(WKUserScript(source: sj, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         uc.addUserScript(WKUserScript(source: "window.__itcsNative = true; try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch(e) {}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         uc.addUserScript(WKUserScript(source: GEO_SHIM, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         if let pj = pushJS() { uc.addUserScript(WKUserScript(source: pj, injectionTime: .atDocumentEnd, forMainFrameOnly: true)) }   // 874 Push-Token für die Seite
@@ -202,6 +263,7 @@ struct WebView: UIViewRepresentable {
             if message.name == "itcsLage" { lageSpeichern(message.body); return }
             if message.name == "itcsDienst" { if JSONSerialization.isValidJSONObject(message.body), let d = try? JSONSerialization.data(withJSONObject: message.body) { Ablage.setzen(d, "dienstW"); WidgetCenter.shared.reloadAllTimelines() }; return }
             if message.name == "itcsVerein" { if JSONSerialization.isValidJSONObject(message.body), let d = try? JSONSerialization.data(withJSONObject: message.body) { Ablage.setzen(d, "vereinW"); WidgetCenter.shared.reloadAllTimelines() }; return }
+            if message.name == "itcsSSO" { if let j = message.body as? [String: Any], let k = j["k"] as? String { SSO.merken(k, j["v"] as? String) }; return }
             if message.name == "itcsLive" { if let j = message.body as? [String: Any] { WatchBruecke.shared.senden(j); if #available(iOS 16.2, *) { LiveAkt.run(j) } }; return }   // + Apple Watch
             if message.name == "itcsBg" {
                 guard let d = message.body as? [String: Any] else { return }
