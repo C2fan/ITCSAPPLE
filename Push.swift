@@ -1,0 +1,52 @@
+import UIKit
+import UserNotifications
+
+// 874/875/961/964 Push-Mitteilungen: Gerät bei Apple anmelden, Token an die Webseite geben (die meldet es mit Firma/Fahrzeug/Rolle am Server an),
+// Mitteilungen auch im Vordergrund zeigen, Antworten direkt aus der Mitteilung (Text bzw. Zusagen/Absagen) an den Server schicken.
+final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    static var token: String? { UserDefaults.standard.string(forKey: "pushToken") }
+    static let neu = Notification.Name("itcsPushToken")
+    static let oeffnen = Notification.Name("itcsPushOeffnen")
+
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let c = UNUserNotificationCenter.current(); c.delegate = self
+        let antw = UNTextInputNotificationAction(identifier: "ANTWORT", title: "Antworten", options: [], textInputButtonTitle: "Senden", textInputPlaceholder: "Antwort …")
+        let ok = UNNotificationAction(identifier: "OK", title: "Verstanden", options: [])
+        let zu = UNNotificationAction(identifier: "ZUSAGEN", title: "✅ Zusagen", options: [])
+        let ab = UNNotificationAction(identifier: "ABSAGEN", title: "❌ Absagen", options: [.destructive])
+        c.setNotificationCategories([UNNotificationCategory(identifier: "NACHRICHT", actions: [antw, ok], intentIdentifiers: [], options: []),
+                                     UNNotificationCategory(identifier: "EINSATZ", actions: [zu, ab], intentIdentifiers: [], options: [])])
+        c.requestAuthorization(options: [.alert, .sound, .badge]) { erlaubt, _ in
+            if erlaubt { DispatchQueue.main.async { app.registerForRemoteNotifications() } } }
+        return true
+    }
+    func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken d: Data) {
+        let t = d.map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(t, forKey: "pushToken"); NotificationCenter.default.post(name: PushDelegate.neu, object: t)
+    }
+    func application(_ app: UIApplication, didFailToRegisterForRemoteNotificationsWithError e: Error) { print("Push nicht verfügbar:", e.localizedDescription) }
+    // auch bei offener App als Banner zeigen
+    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler h: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if #available(iOS 14.0, *) { h([.banner, .list, .sound, .badge]) } else { h([.alert, .sound, .badge]) }
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler h: @escaping () -> Void) {
+        let info = r.notification.request.content.userInfo
+        if r.actionIdentifier == UNNotificationDefaultActionIdentifier {   // Tipp auf die Mitteilung → passende Seite öffnen
+            if let u = info["url"] as? String { NotificationCenter.default.post(name: PushDelegate.oeffnen, object: u) }
+            h(); return
+        }
+        var b: [String: Any] = ["aid": info["aid"] as? String ?? "", "wahl": r.actionIdentifier, "tok": PushDelegate.token ?? ""]
+        if let t = r as? UNTextInputNotificationResponse { b["text"] = t.userText }
+        guard let u = URL(string: SERVER + "api.php?a=pushaktion") else { h(); return }
+        var q = URLRequest(url: u, timeoutInterval: 20); q.httpMethod = "POST"; q.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        q.httpBody = try? JSONSerialization.data(withJSONObject: b)
+        URLSession.shared.dataTask(with: q) { _, _, _ in h() }.resume()   // läuft auch, wenn die App dafür kurz im Hintergrund geweckt wird
+    }
+}
+
+// JavaScript für die Webseite: window.ITCS_PUSH = { tok, bundle, app } + Ereignis „itcs-push“
+func pushJS() -> String? {
+    guard let t = PushDelegate.token else { return nil }
+    let b = Bundle.main.bundleIdentifier ?? ""
+    return "window.ITCS_PUSH = { tok: '\(t)', bundle: '\(b)', app: '\(MODUS)' }; try { dispatchEvent(new CustomEvent('itcs-push', { detail: window.ITCS_PUSH })); } catch (e) {}"
+}

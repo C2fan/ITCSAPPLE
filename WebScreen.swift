@@ -11,7 +11,13 @@ final class WebModel: ObservableObject {
     @Published var fehler: String? = nil
     @Published var erstGeladen = false
     weak var web: WKWebView?
+    var aktion: String? = nil   // 877/940 Kontrollzentrum/Action-Taste: Aktion, sobald die Seite geladen ist
     func neuLaden() { fehler = nil; web?.reload() }
+    func aktionAusfuehren() {
+        guard let k = aktion, erstGeladen, let w = web else { return }; aktion = nil
+        let js = "window.ITCS_AKTION_PENDING = '\(k)'; if (window.ITCS_AKTION) { window.ITCS_AKTION_PENDING = null; window.ITCS_AKTION('\(k)'); }"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { w.evaluateJavaScript(js, completionHandler: nil) }
+    }
 }
 
 struct WebScreen: View {
@@ -85,6 +91,8 @@ struct WebScreen: View {
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Startadresse dieser App (wird gemerkt).") }
         .onOpenURL { url in   // Tipp auf das iPhone-Widget → Halttafel dieser Haltestelle
+            if url.host == "aktion", let k = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "k" })?.value, k.range(of: "^[a-z0-9]{1,20}$", options: .regularExpression) != nil {
+                model.aktion = k; model.aktionAusfuehren(); return }   // 877/940 Kontrollzentrum / Action-Taste
             guard let h = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "halt" })?.value,
                   let u = URL(string: ohneHash(model.web?.url?.absoluteString ?? bereich.url) + "#/tafel?halt=" + kodiert(h)) else { return }
             model.fehler = nil; model.web?.load(URLRequest(url: u))
@@ -116,6 +124,7 @@ struct WebView: UIViewRepresentable {
         uc.add(context.coordinator, name: "itcsLive")   // 858/859 Live-Aktivität
         uc.addUserScript(WKUserScript(source: "window.__itcsNative = true; try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch(e) {}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         uc.addUserScript(WKUserScript(source: GEO_SHIM, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        if let pj = pushJS() { uc.addUserScript(WKUserScript(source: pj, injectionTime: .atDocumentEnd, forMainFrameOnly: true)) }   // 874 Push-Token für die Seite
         cfg.userContentController = uc
 
         let w = WKWebView(frame: .zero, configuration: cfg)
@@ -160,6 +169,10 @@ struct WebView: UIViewRepresentable {
             super.init()
             NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.imHintergrund = true; self?.lastPoll = .distantPast }
             NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.imHintergrund = false }
+            NotificationCenter.default.addObserver(forName: PushDelegate.neu, object: nil, queue: .main) { [weak self] _ in if let pj = pushJS() { self?.web?.evaluateJavaScript(pj, completionHandler: nil) } }
+            NotificationCenter.default.addObserver(forName: PushDelegate.oeffnen, object: nil, queue: .main) { [weak self] n in   // Tipp auf eine Mitteilung: Adresse (relativ zum Server) öffnen
+                guard let s = n.object as? String, let u = URL(string: s.hasPrefix("http") ? s : SERVER + s), u.host == URL(string: SERVER)?.host else { return }
+                self?.web?.load(URLRequest(url: u)) }
             lm.delegate = self
             lm.desiredAccuracy = kCLLocationAccuracyBestForNavigation
             lm.distanceFilter = kCLDistanceFilterNone
@@ -269,7 +282,7 @@ struct WebView: UIViewRepresentable {
         }
 
         func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { model.laedt = true }
-        func webView(_ w: WKWebView, didFinish n: WKNavigation!) { model.laedt = false; model.fehler = nil; model.erstGeladen = true }
+        func webView(_ w: WKWebView, didFinish n: WKNavigation!) { model.laedt = false; model.fehler = nil; model.erstGeladen = true; model.aktionAusfuehren() }
         func webView(_ w: WKWebView, didCommit n: WKNavigation!) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.model.erstGeladen = true } }
         func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { fail(e) }
         func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { fail(e) }

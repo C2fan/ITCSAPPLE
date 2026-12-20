@@ -355,6 +355,25 @@ struct LiveSperr: View {
 
 // =====================================================================================================  Bündel je App
 @main
+// =====================================================================================================  877/940 Kontrollzentrum & Action-Taste (ab iOS 18)
+// Terminal: „Sprechwunsch“ · Zub-App: „Abfahrauftrag (Zp 9)“. Öffnet die App und führt die Aktion dort aus (Zp 9 wird in der App noch per Wischen bestätigt).
+#if NURLIVE || ZUBW
+@available(iOSApplicationExtension 18.0, *)
+struct AktionControl: ControlWidget {
+    static var appId: String { (Bundle.main.bundleIdentifier ?? "").replacingOccurrences(of: ".widget", with: "") }
+    #if ZUBW
+    static let k = "zp9", titel = "Abfahrauftrag", icon = "flag.checkered", info = "Öffnet die Zub-App mit dem Abfahrauftrag (Zp 9) für den aktuellen Halt."
+    #else
+    static let k = "sprechwunsch", titel = "Sprechwunsch", icon = "phone.bubble.fill", info = "Schickt einen Sprechwunsch an die Leitstelle."
+    #endif
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "ITCSAktion") {
+            ControlWidgetButton(action: OpenURLIntent(URL(string: AktionControl.appId + "://aktion?k=" + AktionControl.k)!)) { Label(AktionControl.titel, systemImage: AktionControl.icon) }
+        }.displayName(LocalizedStringResource(stringLiteral: AktionControl.titel)).description(LocalizedStringResource(stringLiteral: AktionControl.info))
+    }
+}
+#endif
+
 struct ITCSWidgets: WidgetBundle {
     var body: some Widget {
         #if FASW
@@ -364,6 +383,7 @@ struct ITCSWidgets: WidgetBundle {
         LageWidget()
         #else
         LiveWidget()
+        if #available(iOSApplicationExtension 18.0, *) { AktionControl() }
         #endif
     }
 }

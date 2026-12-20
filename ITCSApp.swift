@@ -54,6 +54,7 @@ func meinBereich() -> Bereich {
 
 @main
 struct ITCSApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) var pushDelegate   // 874 Push-Mitteilungen
     init() {
         // Ton läuft auch bei gesperrtem Bildschirm weiter und mischt sich mit anderer Musik (Spotify wird nicht unterbrochen,
         // kein „Player“ auf dem Sperrbildschirm) – dadurch rechnet das Terminal im Hintergrund weiter (Verspätung, Prognose)

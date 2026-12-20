@@ -326,6 +326,30 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.zub
         ITCS_MODUS: zub
         ITCS_NAME: Zub
+    dependencies:
+    - target: zub_widget
+      embed: true
+      codeSign: true
+  zub_widget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: '17.0'
+    sources:
+    - WidgetSources
+    settings:
+      base:
+        PRODUCT_NAME: Widget_zub
+        PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.zub.widget
+        INFOPLIST_FILE: WidgetInfo.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: ''
+        SKIP_INSTALL: 'YES'
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: NURLIVE ZUBW
+    dependencies:
+    - sdk: WidgetKit.framework
+    - sdk: SwiftUI.framework
+    - sdk: ActivityKit.framework
+    - sdk: AppIntents.framework
   leitstelle:
     type: application
     platform: iOS

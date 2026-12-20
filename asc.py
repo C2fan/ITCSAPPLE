@@ -137,6 +137,10 @@ elif sys.argv[1] == "vertzert":   # eigenes Verteilungs-Zertifikat + App-Store-P
         d = api("GET", "/v1/bundleIds?filter[identifier]=" + bid + "&limit=50")
         b = [x for x in d.get("data", []) if x["attributes"].get("identifier") == bid]
         if not b: print("Keine Bundle-ID", bid); continue
+        if not bid.endswith(".widget"):   # 874 Push-Mitteilungen für die App einschalten (gibt es schon → Apple meldet 409, egal)
+            c = api("POST", "/v1/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities", "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
+                "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": b[0]["id"]}}}}}, still=True)
+            print("Push:", bid, "eingeschaltet" if not c.get("_fehler") else ("schon an" if c.get("_fehler") == 409 else "ging nicht (%s)" % c.get("_fehler")))
         r = api("POST", "/v1/profiles", {"data": {"type": "profiles", "attributes": {"name": "ITCS Build %s %d" % (bid, int(time.time())), "profileType": "IOS_APP_STORE"},
             "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": b[0]["id"]}}, "certificates": {"data": [{"type": "certificates", "id": cid}]}}}}, still=True)
         if r.get("_fehler"): print("Profil für", bid, "ging nicht:", r.get("_fehler"), r.get("_text")); continue
