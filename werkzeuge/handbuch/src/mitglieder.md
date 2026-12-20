@@ -31,7 +31,7 @@ Disposition und Vorstand planen hier zusätzlich die Fahrten und das Personal.
 | Vorstand | Mitglieder und Zulassungen verwalten |
 | Administrator | Webseite gestalten, Funktionen schalten |
 
-**Zulassungen** (z. B. Triebfahrzeugführer, Zugführer SC, Zugbegleiter, Gleisbereich Z1–Z3, Technik, Erste Hilfe) bestimmen, für welche Aufgaben du dich melden kannst.
+**Zulassungen** (z. B. Triebfahrzeugführer, Service-Chef SC, Zugbegleiter, Gleisbereich Z1–Z3, Technik, Erste Hilfe) bestimmen, für welche Aufgaben du dich melden kannst.
 
 # Anmelden
 

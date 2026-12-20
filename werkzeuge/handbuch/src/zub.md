@@ -1,23 +1,23 @@
 ---
 title: Zub-App
-sub: Die App für Zugführer und Zugbegleiter der Historischen S-Bahn NRW
+sub: Die App für Service-Chef und Zugbegleiter der Historischen S-Bahn NRW
 icon: 🚂
 c1: #a3361a
 c2: #4d170a
 datei: Anleitung_Zub_App
-badges: Für Zugführer (SC)|Für Zugbegleiter|funktioniert auch im Funkloch
+badges: Für Service-Chef (SC)|Für Zugbegleiter|funktioniert auch im Funkloch
 ---
 
 # Was ist die Zub-App?
 
-Die **Zub-App** ist für das **Zugpersonal** der Historischen S-Bahn NRW: **Zugführer (SC)** und **Zugbegleiter**.
+Die **Zub-App** ist für das **Zugpersonal** der Historischen S-Bahn NRW: **Service-Chef (SC)** und **Zugbegleiter**.
 
 Damit kannst du:
 
 - die **Fahrten des Tages** sehen,
 - den **Fahrtverlauf** mit allen Halten und der **Verspätung** sehen (live vom Lokführer-Terminal),
 - an jedem Halt **Verspätungsgründe**, **Gleisänderungen** und die **Auslastung** eintragen,
-- als **Zugführer die Abfahrt bestätigen** (Abfahrauftrag „Zp 9“),
+- als **Service-Chef die Abfahrt bestätigen** (Abfahrauftrag „Zp 9“),
 - je nach Freischaltung viele **Werkzeuge** nutzen: Durchsagen, Nachricht an den Lokführer, Fahrkarten prüfen, Kasse, Bistro, Funk …
 
 Was du einträgst, sehen die Fahrgäste sofort auf der **Live-Karte** und in der **Fahrgastinfo**, und die **Leitstelle** sieht es auch.
@@ -25,7 +25,7 @@ Was du einträgst, sehen die Fahrgäste sofort auf der **Live-Karte** und in der
 ## Wörter, die du kennen solltest
 
 SC
-: **Zugführer** – bestätigt die Abfahrten.
+: **Service-Chef** – bestätigt die Abfahrten.
 
 Tf
 : **Triebfahrzeugführer** – der Lokführer.
@@ -46,7 +46,7 @@ Terminal
 
 1. Öffne die App **„Zub“** (oder die Adresse im Browser).
 2. Trage bei **„Dein Name“** deinen Namen ein (optional – erscheint im Protokoll und wird für „Team & Wagen“ gebraucht).
-3. Wähle bei **„Heute im Einsatz als“**: **Zugführer (SC)** oder **Zugbegleiter**.
+3. Wähle bei **„Heute im Einsatz als“**: **Service-Chef (SC)** oder **Zugbegleiter**.
 4. Tippe das **Passwort** ein. Das bekommst du von der Leitstelle.
 5. Tippe auf [[Anmelden]].
 
@@ -105,9 +105,9 @@ Unter „**👥 Auslastung ab diesem Halt**“ antippen: **gering**, **mittel**,
 
 Kurze Rückmeldung z. B. „Gleis 5 gespeichert ✓“. Mit [[Schließen]] schließt du das Blatt.
 
-> ⚠️ **Nur Zugführer:** „📍 Aktueller Halt (Notfall)“ → [[📍 Das ist der aktuelle Halt]] – nur wenn das Terminal des Lokführers eine falsche Position zeigt.
+> ⚠️ **Nur Service-Chef:** „📍 Aktueller Halt (Notfall)“ → [[📍 Das ist der aktuelle Halt]] – nur wenn das Terminal des Lokführers eine falsche Position zeigt.
 
-# Abfahrt bestätigen (nur Zugführer)
+# Abfahrt bestätigen (nur Service-Chef)
 
 1. Steht der Zug am Halt, erscheint groß: „**Halt – Abfahrt bestätigen?**“ mit Plan-Abfahrt und Uhrzeit.
 2. **Ziehe den Ampel-Knopf 🚦 nach links** („‹‹‹ zum Bestätigen nach links wischen“).
@@ -146,7 +146,7 @@ Welche Knöpfe du siehst, hängt davon ab, was freigeschaltet ist und ob du SC b
 
 Oben rechts auf **☰**:
 
-- **Rolle wechseln:** [[🚦 Ich bin heute Zugführer (SC)]] bzw. [[👤 Als Zugbegleiter weiter]].
+- **Rolle wechseln:** [[🚦 Ich bin heute Service-Chef (SC)]] bzw. [[👤 Als Zugbegleiter weiter]].
 - **🎓 Erfahrung:** „Neu – mit Hilfetexten“ oder „Erfahren – kompakt“.
 - **📥 Für Funklöcher vorbereiten** – speichert App und Daten auf dem Handy. **Vor jeder Fahrt einmal tippen!**
 - **🌙 Nachtmodus:** Automatisch / An / Aus (rot-schwarz, schont die Augen).
