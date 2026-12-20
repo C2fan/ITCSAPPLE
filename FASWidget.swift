@@ -297,6 +297,74 @@ struct LageWidget: Widget {
 }
 #endif
 
+// =====================================================================================================  943/965 Widget „Verein“ (Mitglieder-App)
+#if VEREINW
+struct VEinsatz: Codable { let datum: String; let titel: String; let posten: String; let st: String; let treff: String? }
+struct VHeute: Codable { let titel: String; let treff: String? }
+struct VDaten: Codable { let name: String?; let einsatz: VEinsatz?; let offen: Int; let heute: VHeute? }
+struct VEintrag: TimelineEntry { let date: Date; let d: VDaten?; let fehler: String? }
+struct VVerbindung: Codable { let k: String; let api: String }
+
+struct VProvider: TimelineProvider {
+    func placeholder(in context: Context) -> VEintrag { VEintrag(date: Date(), d: VDaten(name: "Max", einsatz: VEinsatz(datum: "2026-12-27", titel: "Nikolausfahrt", posten: "Zugbegleiter", st: "zugesagt", treff: "8:30 Wuppertal Hbf"), offen: 1, heute: nil), fehler: nil) }
+    func getSnapshot(in context: Context, completion: @escaping (VEintrag) -> Void) { if context.isPreview { return completion(placeholder(in: context)) }; Task { completion(await laden()) } }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<VEintrag>) -> Void) { Task { let e = await laden(); completion(Timeline(entries: [e], policy: .after(Date().addingTimeInterval(30 * 60)))) } }
+    func laden() async -> VEintrag {
+        guard let raw = Ablage.lesen("vereinW"), let v = try? JSONDecoder().decode(VVerbindung.self, from: raw), var u = URLComponents(string: v.api) else {
+            return VEintrag(date: Date(), d: nil, fehler: "In der Mitglieder-App: Mein Ausweis → „iPhone-Widget verbinden“") }
+        u.queryItems = [URLQueryItem(name: "a", value: "vwidget"), URLQueryItem(name: "k", value: v.k)]
+        guard let url = u.url else { return VEintrag(date: Date(), d: nil, fehler: "Adresse fehlt") }
+        var r = URLRequest(url: url); r.timeoutInterval = 10; r.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let res = try? await URLSession.shared.data(for: r) else { return VEintrag(date: Date(), d: nil, fehler: "Keine Verbindung") }
+        if let h = res.1 as? HTTPURLResponse, h.statusCode >= 400 { return VEintrag(date: Date(), d: nil, fehler: ((try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any])?["error"] as? String ?? "Fehler \(h.statusCode)") }
+        return VEintrag(date: Date(), d: try? JSONDecoder().decode(VDaten.self, from: res.0), fehler: nil)
+    }
+}
+func vDatum(_ iso: String) -> String {
+    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; guard let d = f.date(from: iso) else { return iso }
+    if Calendar.current.isDateInToday(d) { return "Heute" }; if Calendar.current.isDateInTomorrow(d) { return "Morgen" }
+    let g = DateFormatter(); g.locale = Locale(identifier: "de_DE"); g.dateFormat = "EE, d. MMM"; return g.string(from: d)
+}
+struct VAnsicht: View {
+    @Environment(\.widgetFamily) var fam
+    let e: VEintrag
+    var body: some View { inhalt.containerBackground(Color(red: 0.55, green: 0.04, blue: 0.11), for: .widget) }
+    @ViewBuilder var inhalt: some View {
+        if let d = e.d {
+            if fam == .accessoryRectangular {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(d.einsatz.map { "🚂 " + vDatum($0.datum) } ?? "🚂 Kein Einsatz").font(.system(size: 13, weight: .bold))
+                    Text(d.einsatz.map { $0.posten + " · " + $0.titel } ?? "Verein").font(.system(size: 12)).lineLimit(1)
+                    if d.offen > 0 { Text("✋ \(d.offen) Anfrage(n) offen").font(.system(size: 11)) }
+                }
+            } else if fam == .accessoryInline {
+                Text(d.einsatz.map { "🚂 " + vDatum($0.datum) + " · " + $0.posten } ?? (d.offen > 0 ? "✋ \(d.offen) Anfragen" : "🚂 Kein Einsatz"))
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack { Text("🚂 Verein").font(.system(size: 13, weight: .bold)); Spacer(); if d.offen > 0 { Text("✋ \(d.offen)").font(.system(size: 12, weight: .heavy)).padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Color.orange)) } }
+                    if let h = d.heute { Text("Heute: " + h.titel).font(.system(size: 11, weight: .semibold)).lineLimit(1).opacity(0.9) }
+                    if let x = d.einsatz {
+                        Text(vDatum(x.datum)).font(.system(size: 20, weight: .heavy))
+                        Text(x.posten + (x.st == "angefragt" ? " (Anfrage)" : "")).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Text(x.titel).font(.system(size: 12)).lineLimit(fam == .systemSmall ? 1 : 2).opacity(0.85)
+                        if fam != .systemSmall, let t = x.treff, !t.isEmpty { Text("📍 " + t).font(.system(size: 11)).lineLimit(1).opacity(0.8) }
+                    } else { Text("Kein Einsatz geplant").font(.system(size: 14, weight: .semibold)) }
+                    Spacer(minLength: 0)
+                }.foregroundColor(.white)
+            }
+        } else { Text(e.fehler ?? "Keine Daten").font(.caption).foregroundColor(.white.opacity(0.85)) }
+    }
+}
+struct VereinWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ITCSVerein", provider: VProvider()) { e in VAnsicht(e: e) }
+            .configurationDisplayName("Verein")
+            .description("Dein nächster Einsatz, offene Anfragen und die Fahrt heute.")
+            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+    }
+}
+#endif
+
 // =====================================================================================================  Live-Aktivität (Reisebegleiter / Fahrerterminal)
 #if FASW || NURLIVE
 struct LiveWidget: Widget {
@@ -381,6 +449,8 @@ struct ITCSWidgets: WidgetBundle {
         LiveWidget()
         #elseif LAGEW
         LageWidget()
+        #elseif VEREINW
+        VereinWidget()
         #else
         LiveWidget()
         if #available(iOSApplicationExtension 18.0, *) { AktionControl() }
