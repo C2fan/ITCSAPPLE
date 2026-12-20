@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import CoreLocation
 import WidgetKit
+import PassKit
 
 // Ein Bereich als Vollbild-Webansicht: Standort (ohne ständiges Nachfragen), Mikrofon/Kamera für Funk und Fotos,
 // Ansagen ohne Antippen, Bildschirm bleibt an, Dialoge (Bestätigen/Eingabe) wie im Browser.
@@ -281,6 +282,20 @@ struct WebView: UIViewRepresentable {
             decisionHandler(.allow)
         }
 
+        // Apple Wallet: .pkpass (Mitgliedsausweis, Fahrkarte) nicht als Seite laden, sondern „Zu Wallet hinzufügen“ zeigen
+        func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            guard r.response.mimeType == "application/vnd.apple.pkpass", let u = r.response.url else { return decisionHandler(.allow) }
+            decisionHandler(.cancel); model.laedt = false
+            URLSession.shared.dataTask(with: u) { d, _, _ in
+                DispatchQueue.main.async {
+                    guard let d = d, let pass = try? PKPass(data: d), let vc = PKAddPassesViewController(pass: pass) else {
+                        w.evaluateJavaScript("alert('Die Wallet-Karte konnte nicht geladen werden.')", completionHandler: nil); return }
+                    var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+                    while let p = top?.presentedViewController { top = p }
+                    top?.present(vc, animated: true)
+                }
+            }.resume()
+        }
         func webView(_ w: WKWebView, didStartProvisionalNavigation n: WKNavigation!) { model.laedt = true }
         func webView(_ w: WKWebView, didFinish n: WKNavigation!) { model.laedt = false; model.fehler = nil; model.erstGeladen = true; model.aktionAusfuehren() }
         func webView(_ w: WKWebView, didCommit n: WKNavigation!) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.model.erstGeladen = true } }
