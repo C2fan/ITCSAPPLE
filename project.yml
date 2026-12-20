@@ -459,3 +459,21 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.mitglieder
         ITCS_MODUS: mitglieder
         ITCS_NAME: Mitglieder
+  itcs:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+    - Sources
+    - Assets-itcs.xcassets
+    settings:
+      base:
+        PRODUCT_NAME: ITCS-itcs
+        PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.alle
+        ITCS_MODUS: alle
+        ITCS_NAME: ITCS
+    entitlements:
+      path: itcs.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared

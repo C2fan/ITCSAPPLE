@@ -16,6 +16,7 @@ final class WebModel: ObservableObject {
 
 struct WebScreen: View {
     let bereich: Bereich
+    var zurueck: (() -> Void)? = nil   // 971: in der App „ITCS“ zurück zur Bereichs-Übersicht
     @StateObject private var model = WebModel()
     @State private var menu = false
     @State private var adrDlg = false
@@ -65,6 +66,7 @@ struct WebScreen: View {
             }
             .padding(.leading, 4).padding(.bottom, 2)
             .confirmationDialog(bereich.name, isPresented: $menu, titleVisibility: .visible) {
+                if let z = zurueck { Button("◀︎ Zur Übersicht (alle Bereiche)") { z() } }
                 Button("Neu laden") { model.neuLaden() }
                 Button("Zur Startseite des Bereichs") { if let u = URL(string: bereich.url) { model.fehler = nil; model.web?.load(URLRequest(url: u)) } }
                 Button("Adresse ändern …") { adrNeu = model.web?.url?.absoluteString ?? bereich.url; adrDlg = true }

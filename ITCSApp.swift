@@ -62,7 +62,10 @@ struct ITCSApp: App {
         if MODUS == "fas" { WidgetHelfer.shared.registrieren() }   // iPhone-Widget im Hintergrund aktuell halten
     }
     var body: some Scene {
-        WindowGroup { WebScreen(bereich: meinBereich()).preferredColorScheme(.dark) }   // jede App = genau ein Werkzeug, startet direkt
+        WindowGroup {
+            if MODUS == "alle" { AlleScreen().preferredColorScheme(.dark) }   // 971 „ITCS“: alles in einer App, nur mit Freischalt-Passwort
+            else { WebScreen(bereich: meinBereich()).preferredColorScheme(.dark) }   // jede App = genau ein Werkzeug, startet direkt
+        }
     }
 }
 
