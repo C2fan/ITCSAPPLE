@@ -194,6 +194,10 @@ jobs:
                 [ -e "$b" ] || continue
                 if [ -d "$b" ]; then bb=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$b/Info.plist" 2>/dev/null || true); else bb=$(basename "$b"); fi
                 codesign -d --entitlements - --xml "$b" > ent.plist 2>/dev/null || true
+                # 874 Push: steht „aps-environment“ im Profil, auch in die Signatur übernehmen (sonst bekommt die App kein Push-Token)
+                if [ -d "$b" ] && [ -s ent.plist ] && [ -f "$b/embedded.mobileprovision" ] && security cms -D -i "$b/embedded.mobileprovision" 2>/dev/null | grep -q "aps-environment"; then
+                  /usr/libexec/PlistBuddy -c "Print :aps-environment" ent.plist >/dev/null 2>&1 || { /usr/libexec/PlistBuddy -c "Add :aps-environment string production" ent.plist && echo "Push-Berechtigung ergänzt: $bb"; }
+                fi
                 EOPT=""; [ -s ent.plist ] && EOPT="--entitlements ent.plist --generate-entitlement-der"
                 codesign -f -s "$SID" --timestamp $EOPT \
                   -r="designated => identifier \"$bb\" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.4] /* exists */ and certificate leaf[subject.OU] = \"$TEAM_ID\"" \
