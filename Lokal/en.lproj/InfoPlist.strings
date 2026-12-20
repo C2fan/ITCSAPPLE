@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "For photos (e.g. live TV, defect reports) and QR codes.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "So the vehicle position keeps being reported while the screen is locked.";
+"NSLocationWhenInUseUsageDescription" = "The driver terminal and the conductor app need your location to report the vehicle position to the control centre.";
+"NSMicrophoneUsageDescription" = "For radio calls and announcements.";
+"NSPhotoLibraryUsageDescription" = "To upload photos.";
