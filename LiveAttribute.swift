@@ -35,15 +35,21 @@ struct Zp9Intent: LiveActivityIntent {
     init() {}
     init(url: String, tok: String, body: String) { self.url = url; self.tok = tok; self.body = body }
     func perform() async throws -> some IntentResult {   // alles Nötige steckt im Knopf selbst – klappt in der App wie in der Widget-Erweiterung
-        guard let u = URL(string: url), u.scheme == "https" else { return .result() }
-        var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue(tok, forHTTPHeaderField: "X-ZBToken")
-        r.httpBody = body.data(using: .utf8)
-        let res = try await URLSession.shared.data(for: r)
-        let code = (res.1 as? HTTPURLResponse)?.statusCode ?? 0, j = (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any]
-        if code != 200 || j?["error"] != nil { throw NSError(domain: "ITCS", code: code, userInfo: [NSLocalizedDescriptionKey: (j?["error"] as? String) ?? "Abfahrauftrag nicht angekommen"]) }
-        #if !(FASW || LAGEW || NURLIVE || ZUBW || VEREINW)   // in der App: Knopf sofort ausblenden
+        var meldung = "✓ Abfahrauftrag gegeben"
+        do {
+            guard var c = URLComponents(string: url), c.scheme == "https" else { throw NSError(domain: "ITCS", code: 1, userInfo: [NSLocalizedDescriptionKey: "Adresse fehlt – Fahrt in der App neu öffnen"]) }
+            c.queryItems = (c.queryItems ?? []) + [URLQueryItem(name: "q", value: "sperr")]   // Server vermerkt: kam vom Sperrbildschirm
+            guard let u = c.url else { throw NSError(domain: "ITCS", code: 1) }
+            var r = URLRequest(url: u, timeoutInterval: 15); r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue(tok, forHTTPHeaderField: "X-ZBToken")
+            r.httpBody = body.data(using: .utf8)
+            let res = try await URLSession.shared.data(for: r)
+            let code = (res.1 as? HTTPURLResponse)?.statusCode ?? 0, j = (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any]
+            if code != 200 || j?["error"] != nil { throw NSError(domain: "ITCS", code: code, userInfo: [NSLocalizedDescriptionKey: (j?["error"] as? String) ?? "Fehler \(code)"]) }
+        } catch { meldung = "⚠︎ Zp 9 nicht angekommen: " + error.localizedDescription }
+        #if !(FASW || LAGEW || NURLIVE || ZUBW || VEREINW)   // in der App: Ergebnis sofort auf dem Sperrbildschirm zeigen
         for act in Activity<ITCSLiveAttribute>.activities where act.attributes.art == "zub" {
-            var st = act.content.state; st.zp9 = nil; st.zp9Url = nil; st.zp9Body = nil; st.info = "✓ Abfahrauftrag gegeben"; await act.update(ActivityContent(state: st, staleDate: nil))
+            var st = act.content.state; st.info = meldung; if meldung.hasPrefix("✓") { st.zp9 = nil; st.zp9Url = nil; st.zp9Body = nil }
+            await act.update(ActivityContent(state: st, staleDate: Date().addingTimeInterval(180)))
         }
         #endif
         return .result()

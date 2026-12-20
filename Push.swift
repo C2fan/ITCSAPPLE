@@ -17,10 +17,10 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
     }
     func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let c = UNUserNotificationCenter.current(); c.delegate = self
-        let antw = UNTextInputNotificationAction(identifier: "ANTWORT", title: "Antworten", options: [], textInputButtonTitle: "Senden", textInputPlaceholder: "Antwort …")
-        let ok = UNNotificationAction(identifier: "OK", title: "Verstanden", options: [])
-        let zu = UNNotificationAction(identifier: "ZUSAGEN", title: "✅ Zusagen", options: [])
-        let ab = UNNotificationAction(identifier: "ABSAGEN", title: "❌ Absagen", options: [.destructive])
+        let antw = UNTextInputNotificationAction(identifier: "ANTWORT", title: NSLocalizedString("Antworten", comment: ""), options: [], textInputButtonTitle: NSLocalizedString("Senden", comment: ""), textInputPlaceholder: NSLocalizedString("Antwort …", comment: ""))
+        let ok = UNNotificationAction(identifier: "OK", title: NSLocalizedString("Verstanden", comment: ""), options: [])
+        let zu = UNNotificationAction(identifier: "ZUSAGEN", title: NSLocalizedString("✅ Zusagen", comment: ""), options: [])
+        let ab = UNNotificationAction(identifier: "ABSAGEN", title: NSLocalizedString("❌ Absagen", comment: ""), options: [.destructive])
         c.setNotificationCategories([UNNotificationCategory(identifier: "NACHRICHT", actions: [antw, ok], intentIdentifiers: [], options: []),
                                      UNNotificationCategory(identifier: "EINSATZ", actions: [zu, ab], intentIdentifiers: [], options: [])])
         c.requestAuthorization(options: [.alert, .sound, .badge]) { erlaubt, _ in

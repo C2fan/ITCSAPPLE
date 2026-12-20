@@ -92,6 +92,7 @@ struct WebScreen: View {
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Startadresse dieser App (wird gemerkt).") }
         .onOpenURL { url in   // Tipp auf das iPhone-Widget → Halttafel dieser Haltestelle
+            if let z = qrZiel(url, basis: bereich.url) { model.fehler = nil; model.web?.load(URLRequest(url: z)); return }   // 974 Einrichten per QR
             if url.host == "aktion", let k = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "k" })?.value, k.range(of: "^[a-z0-9]{1,20}$", options: .regularExpression) != nil {
                 model.aktion = k; model.aktionAusfuehren(); return }   // 877/940 Kontrollzentrum / Action-Taste
             guard let h = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "halt" })?.value,
@@ -141,6 +142,9 @@ struct WebView: UIViewRepresentable {
         if #available(iOS 16.4, *) { w.isInspectable = true }
         context.coordinator.web = w
         model.web = w
+        Einst.anwenden(w)   // 956/957 Schriftgröße und Dunkelmodus
+        for n in [UIContentSizeCategory.didChangeNotification, UserDefaults.didChangeNotification] {
+            NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak w] _ in if let w { Einst.anwenden(w) } } }
         if let u = URL(string: bereich.url) { w.load(URLRequest(url: u)) }
         return w
     }
@@ -343,22 +347,22 @@ struct WebView: UIViewRepresentable {
 
         func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
             let a = UIAlertController(title: nil, message: m, preferredStyle: .alert)
-            a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+            a.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default) { _ in completionHandler() })
             if let t = top() { t.present(a, animated: true) } else { completionHandler() }
         }
 
         func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
             let a = UIAlertController(title: nil, message: m, preferredStyle: .alert)
-            a.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in completionHandler(false) })
-            a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+            a.addAction(UIAlertAction(title: NSLocalizedString("Abbrechen", comment: ""), style: .cancel) { _ in completionHandler(false) })
+            a.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default) { _ in completionHandler(true) })
             if let t = top() { t.present(a, animated: true) } else { completionHandler(false) }
         }
 
         func webView(_ w: WKWebView, runJavaScriptTextInputPanelWithPrompt p: String, defaultText d: String?, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
             let a = UIAlertController(title: nil, message: p, preferredStyle: .alert)
             a.addTextField { $0.text = d }
-            a.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in completionHandler(nil) })
-            a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(a.textFields?.first?.text) })
+            a.addAction(UIAlertAction(title: NSLocalizedString("Abbrechen", comment: ""), style: .cancel) { _ in completionHandler(nil) })
+            a.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default) { _ in completionHandler(a.textFields?.first?.text) })
             if let t = top() { t.present(a, animated: true) } else { completionHandler(nil) }
         }
     }

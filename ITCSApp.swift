@@ -42,7 +42,10 @@ let APPS: [String: Bereich] = [
 
 // Adresse lässt sich in der App ändern (Menü … → Adresse ändern) – ohne neu zu bauen
 func adresse(_ b: Bereich) -> Bereich {
-    guard let u = UserDefaults.standard.string(forKey: "adresse." + b.id), !u.isEmpty else { return b }
+    // 978 Server aus den iPhone-Einstellungen (z. B. Testserver) ersetzt den Standard-Server, der Pfad je Bereich bleibt
+    let srv = Einst.adresse.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+    let std = srv != nil && b.url.hasPrefix(SERVER) ? srv! + String(b.url.dropFirst(SERVER.count)) : b.url
+    guard let u = UserDefaults.standard.string(forKey: "adresse." + b.id).flatMap({ $0.isEmpty ? nil : $0 }) ?? (std != b.url ? std : nil) else { return b }
     var x = b; x = Bereich(id: b.id, name: b.name, sub: b.sub, icon: b.icon, url: u, gps: b.gps); return x
 }
 
@@ -60,12 +63,13 @@ struct ITCSApp: App {
         // kein „Player“ auf dem Sperrbildschirm) – dadurch rechnet das Terminal im Hintergrund weiter (Verspätung, Prognose)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
-        if MODUS == "fas" { WidgetHelfer.shared.registrieren() }   // iPhone-Widget im Hintergrund aktuell halten
+        if MODUS == "fas" { WidgetHelfer.shared.registrieren() }
+        Einst.registrieren(); Auffrischer.shared.registrieren()   // 976/978   // iPhone-Widget im Hintergrund aktuell halten
     }
     var body: some Scene {
         WindowGroup {
-            if MODUS == "alle" { AlleScreen().preferredColorScheme(.dark) }   // 971 „ITCS“: alles in einer App, nur mit Freischalt-Passwort
-            else { WebScreen(bereich: meinBereich()).preferredColorScheme(.dark) }   // jede App = genau ein Werkzeug, startet direkt
+            if MODUS == "alle" { AlleScreen().preferredColorScheme(Einst.farbschema) }   // 971 „ITCS“: alles in einer App, nur mit Freischalt-Passwort
+            else { WebScreen(bereich: meinBereich()).preferredColorScheme(Einst.farbschema) }   // 957 folgt dem Dunkelmodus (oder Einstellung)   // jede App = genau ein Werkzeug, startet direkt
         }
     }
 }

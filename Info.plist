@@ -6,6 +6,13 @@
 	<string>$(AppIdentifierPrefix)de.ibiscontroll.itcs.shared</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>de</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+		<string>en</string>
+		<string>tr</string>
+		<string>pl</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>$(ITCS_NAME)</string>
 	<key>CFBundleExecutable</key>
@@ -53,6 +60,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>de.ibiscontroll.itcs.fas.widget</string>
+		<string>de.ibiscontroll.itcs.aktuell</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
