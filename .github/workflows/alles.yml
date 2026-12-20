@@ -1,0 +1,81 @@
+name: Alles bauen (ein Knopf)
+# 923 Ein Knopf: setzt die gemeinsame Versionsnummer (929), startet iPhone- und Android-Bau
+# und erzeugt Handbücher (921) und App-Store-Bilder (922) mit frischen Bildschirmfotos.
+# Das Server-Paket kommt weiter als Zip (itcs-vNNN-nur-geaendert.zip) – die Nummer hier = Server-Version.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Server-Version, z. B. 641 (leer = Nummer aus ITCS-VERSION bleibt)"
+        default: ""
+      ios:
+        description: "iPhone-Apps (leer = keine)"
+        default: "t_bogestra t_groeger t_mesenhohl t_broemmel t_nx t_hst t_hsbnrw t_sonstiges zub leitstelle fas karte fahrschule mitglieder itcs"
+      android:
+        description: "Android-Apps (leer = keine)"
+        default: "hsb zub fas"
+      medien:
+        description: "Handbücher und App-Store-Bilder erzeugen? (ja/nein)"
+        default: "ja"
+permissions:
+  contents: write
+  actions: write
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: |
+          V="${{ github.event.inputs.version }}"; V=$(echo "$V" | tr -dc '0-9')
+          if [ -n "$V" ]; then echo "$V" > ITCS-VERSION; git config user.name "ITCS"; git config user.email "itcs@users.noreply.github.com"
+            git add ITCS-VERSION; git diff --cached --quiet || { git commit -m "Version $V"; git push; }; fi
+          V=$(tr -dc '0-9' < ITCS-VERSION 2>/dev/null || true); [ -z "$V" ] && V=0
+          echo "v=$V" >> $GITHUB_OUTPUT; echo "## Version v$V = App-Version $((V / 100)).$(printf '%02d' $((V % 100)))" >> $GITHUB_STEP_SUMMARY
+  starten:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          IOS="${{ github.event.inputs.ios }}"; AND="${{ github.event.inputs.android }}"
+          if [ -n "$IOS" ]; then gh workflow run ios.yml --ref "${{ github.ref_name }}" -f apps="$IOS" -f modus=testflight && echo "✅ iPhone-Bau gestartet: $IOS" >> $GITHUB_STEP_SUMMARY; fi
+          if [ -n "$AND" ]; then W=$(ls .github/workflows | grep -E '^android3?\.ya?ml$' | sort -r | head -1); [ -n "$W" ] && gh workflow run "$W" --ref "${{ github.ref_name }}" -f apps="$AND" && echo "✅ Android-Bau gestartet ($W): $AND" >> $GITHUB_STEP_SUMMARY || echo "⚠️ Android-Workflow (android3.yml) nicht im Repo" >> $GITHUB_STEP_SUMMARY; fi
+          echo "Die Ergebnisse stehen unter Actions bei „iOS-Apps bauen“ bzw. „Android-Apps“." >> $GITHUB_STEP_SUMMARY
+  medien:
+    needs: version
+    if: github.event.inputs.medien != 'nein'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ITCS_URL: ${{ vars.ITCS_URL || 'https://ibis-controll.de/' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Werkzeuge
+        run: |
+          pip install playwright pillow markdown
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-dejavu-core >/dev/null
+      - name: Frische Bildschirmfotos
+        run: python werkzeuge/bilder.py "$RUNNER_TEMP/frisch"
+      - name: Handbücher (PDF)
+        run: |
+          mkdir -p "$RUNNER_TEMP/alle"; cp werkzeuge/handbuch/bilder/* "$RUNNER_TEMP/alle/"; cp "$RUNNER_TEMP/frisch/"* "$RUNNER_TEMP/alle/" 2>/dev/null || true
+          V=${{ needs.version.outputs.v }}; export STAND="$(date +%d.%m.%Y) · Version v$V"; export SHOTS="$RUNNER_TEMP/alle"; export OUT="$RUNNER_TEMP/Anleitungen"
+          python werkzeuge/handbuch/build.py
+      - name: App-Store-Bilder
+        run: python werkzeuge/storebilder.py "$RUNNER_TEMP/alle" "$RUNNER_TEMP/AppStore-Bilder"
+      - uses: actions/upload-artifact@v4
+        with: { name: "Anleitungen-v${{ needs.version.outputs.v }}", path: "${{ runner.temp }}/Anleitungen/*.pdf" }
+      - uses: actions/upload-artifact@v4
+        with: { name: "AppStore-Bilder-v${{ needs.version.outputs.v }}", path: "${{ runner.temp }}/AppStore-Bilder/*.png" }
+      - name: Zusammenfassung
+        run: |
+          echo "## 📄 Handbücher: $(ls $RUNNER_TEMP/Anleitungen/*.pdf | wc -l) PDFs · 🖼 App-Store-Bilder: $(ls $RUNNER_TEMP/AppStore-Bilder/*.png | wc -l)" >> $GITHUB_STEP_SUMMARY
+          echo "Herunterladen: unten auf dieser Seite unter **Artifacts**." >> $GITHUB_STEP_SUMMARY
