@@ -1,5 +1,0 @@
-"NSCameraUsageDescription" = "Fotoğraflar (ör. canlı TV, arıza bildirimi) ve QR kodlar için.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Ekran kilitliyken de araç konumunun bildirilmesi için.";
-"NSLocationWhenInUseUsageDescription" = "Sürücü terminali ve kondüktör uygulaması, araç konumunu kontrol merkezine bildirmek için konuma ihtiyaç duyar.";
-"NSMicrophoneUsageDescription" = "Telsiz ve anonslar için.";
-"NSPhotoLibraryUsageDescription" = "Fotoğraf yüklemek için.";
