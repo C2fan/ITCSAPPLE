@@ -546,6 +546,15 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: ZUBW
         TARGETED_DEVICE_FAMILY: '4'
+    entitlements:
+      path: zub_watch.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
+    dependencies:
+    - target: zub_watchwidget
+      embed: true
+      codeSign: true
   fas_watch:
     type: application
     platform: watchOS
@@ -563,6 +572,15 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: FASW
         TARGETED_DEVICE_FAMILY: '4'
+    entitlements:
+      path: fas_watch.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
+    dependencies:
+    - target: fas_watchwidget
+      embed: true
+      codeSign: true
   leitstelle_watch:
     type: application
     platform: watchOS
@@ -580,6 +598,15 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: LAGEW
         TARGETED_DEVICE_FAMILY: '4'
+    entitlements:
+      path: leitstelle_watch.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
+    dependencies:
+    - target: leitstelle_watchwidget
+      embed: true
+      codeSign: true
   mitglieder_widget:
     type: app-extension
     platform: iOS
@@ -605,3 +632,69 @@ targets:
     - sdk: SwiftUI.framework
     - sdk: ActivityKit.framework
     - sdk: AppIntents.framework
+  zub_watchwidget:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: '10.0'
+    sources:
+    - WatchWidgetSources
+    settings:
+      base:
+        PRODUCT_NAME: Uhr_zub
+        PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.zub.watchkitapp.widget
+        INFOPLIST_FILE: WidgetInfo.plist
+        SKIP_INSTALL: 'YES'
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        TARGETED_DEVICE_FAMILY: '4'
+    entitlements:
+      path: zub_watchwidget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
+    dependencies:
+    - sdk: WidgetKit.framework
+    - sdk: SwiftUI.framework
+  fas_watchwidget:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: '10.0'
+    sources:
+    - WatchWidgetSources
+    settings:
+      base:
+        PRODUCT_NAME: Uhr_fas
+        PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.fas.watchkitapp.widget
+        INFOPLIST_FILE: WidgetInfo.plist
+        SKIP_INSTALL: 'YES'
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        TARGETED_DEVICE_FAMILY: '4'
+    entitlements:
+      path: fas_watchwidget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
+    dependencies:
+    - sdk: WidgetKit.framework
+    - sdk: SwiftUI.framework
+  leitstelle_watchwidget:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: '10.0'
+    sources:
+    - WatchWidgetSources
+    settings:
+      base:
+        PRODUCT_NAME: Uhr_leitstelle
+        PRODUCT_BUNDLE_IDENTIFIER: de.ibiscontroll.itcs.leitstelle.watchkitapp.widget
+        INFOPLIST_FILE: WidgetInfo.plist
+        SKIP_INSTALL: 'YES'
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        TARGETED_DEVICE_FAMILY: '4'
+    entitlements:
+      path: leitstelle_watchwidget.entitlements
+      properties:
+        keychain-access-groups:
+        - $(AppIdentifierPrefix)de.ibiscontroll.itcs.shared
+    dependencies:
+    - sdk: WidgetKit.framework
+    - sdk: SwiftUI.framework

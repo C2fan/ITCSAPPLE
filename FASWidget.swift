@@ -416,6 +416,12 @@ struct LiveSperr: View {
                 }
             }
             if !s.info.isEmpty { Text(s.info).font(.system(size: 11)).foregroundColor(.white.opacity(0.6)).lineLimit(1) }
+            #if ZUBW
+            if #available(iOS 17.0, *), let l = s.zp9 {   // 903 Zp 9 direkt vom Sperrbildschirm
+                Button(intent: Zp9Intent()) { Label(l, systemImage: "flag.checkered").font(.system(size: 14, weight: .bold)).frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).tint(.green)
+            }
+            #endif
         }
     }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 import WatchConnectivity
 import WatchKit
+import WidgetKit
 
 // Apple-Watch-App (881 Zub · 953 Reisebegleiter · 962 Lage). Die iPhone-App schickt den aktuellen Stand (wie für die Live-Aktivität)
 // über WatchConnectivity; Aktionen (z. B. Zp 9) schickt die Uhr selbst an den Server – mit den Angaben, die die iPhone-App mitgibt.
@@ -22,12 +23,18 @@ final class UhrDaten: NSObject, ObservableObject, WCSessionDelegate {
     func session(_ s: WCSession, didReceiveMessage m: [String: Any]) { neu(m) }
     private func neu(_ c: [String: Any]) {
         DispatchQueue.main.async {
-            if (c["op"] as? String) == "end" { self.d = [:]; UserDefaults.standard.removeObject(forKey: "stand"); return }
-            self.d = c; UserDefaults.standard.set(c, forKey: "stand")
+            if (c["op"] as? String) == "end" { self.d = [:]; UserDefaults.standard.removeObject(forKey: "stand"); self.zifferblatt(); return }
+            self.d = c; UserDefaults.standard.set(c, forKey: "stand"); self.zifferblatt()
             let h = (c["halt"] as? String ?? "") + (c["art"] as? String ?? "")
             if let z = self.zeit, z.timeIntervalSinceNow < 150, z.timeIntervalSinceNow > -60, self.gewarnt != h { self.gewarnt = h; WKInterfaceDevice.current().play(.notification) }   // kurz vor Ankunft/Abfahrt vibrieren
             if c["lageApi"] != nil { Task { await self.lageLaden() } }
         }
+    }
+    func zifferblatt() {   // 947 Stand für die Anzeige auf dem Zifferblatt ablegen
+        var x: [String: Any] = [:]; for k in ["linie", "farbe", "ziel", "halt", "dl", "art"] { if let v = d[k] { x[k] = v } }
+        if let z = zeit { x["zeit"] = z.timeIntervalSince1970 * 1000 }
+        if let l = lage { x["lageFz"] = (l["fz"] as? Int) ?? 0; x["lageSpaet"] = (l["spaet"] as? Int) ?? 0; x["lageNotruf"] = (l["notruf"] as? Int) ?? 0 }
+        Ablage.setzen(try? JSONSerialization.data(withJSONObject: x), "uhrStand"); WidgetCenter.shared.reloadAllTimelines()
     }
     var zeit: Date? { (d["zeit"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? (d["zeit"] as? Int).map { Date(timeIntervalSince1970: Double($0) / 1000) } }
     func t(_ k: String) -> String { d[k] as? String ?? "" }
@@ -36,7 +43,7 @@ final class UhrDaten: NSObject, ObservableObject, WCSessionDelegate {
         guard let api = d["lageApi"] as? String, let k = d["lageK"] as? String, var u = URLComponents(string: api) else { return }
         u.queryItems = [URLQueryItem(name: "a", value: "lagew"), URLQueryItem(name: "k", value: k)]
         guard let url = u.url, let res = try? await URLSession.shared.data(from: url) else { return }
-        lage = (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any]
+        lage = (try? JSONSerialization.jsonObject(with: res.0)) as? [String: Any]; zifferblatt()
     }
     @MainActor func aktion() async {
         guard let a = d["aktion"] as? [String: Any], let us = a["url"] as? String, let u = URL(string: us) else { return }
