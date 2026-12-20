@@ -185,7 +185,7 @@ struct WebView: UIViewRepresentable {
         func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == "itcsWidget" { widgetSpeichern(message.body); return }
             if message.name == "itcsLage" { lageSpeichern(message.body); return }
-            if message.name == "itcsLive" { if #available(iOS 16.2, *), let j = message.body as? [String: Any] { LiveAkt.run(j) }; return }
+            if message.name == "itcsLive" { if let j = message.body as? [String: Any] { WatchBruecke.shared.senden(j); if #available(iOS 16.2, *) { LiveAkt.run(j) } }; return }   // + Apple Watch
             if message.name == "itcsBg" {
                 guard let d = message.body as? [String: Any] else { return }
                 if d["off"] != nil { cfg = nil } else { cfg = d; startGeo() }   // angemeldet → Ortung dauerhaft an
@@ -402,6 +402,7 @@ func widgetSpeichern(_ body: Any, erzwingen: Bool = false) {
 func lageSpeichern(_ body: Any) {
     if let j = body as? [String: Any], j["weg"] != nil { Ablage.setzen(nil, "lageW") }
     else if JSONSerialization.isValidJSONObject(body), let d = try? JSONSerialization.data(withJSONObject: body) { Ablage.setzen(d, "lageW") }
+    if let j = body as? [String: Any], let api = j["api"] as? String, let k = j["k"] as? String { WatchBruecke.shared.senden(["art": "lage", "lageApi": api, "lageK": k]) }   // 962 Lage auf der Apple Watch
     WidgetCenter.shared.reloadAllTimelines()
 }
 
