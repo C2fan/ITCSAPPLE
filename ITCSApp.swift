@@ -61,7 +61,7 @@ struct ITCSApp: App {
     init() {
         // Ton läuft auch bei gesperrtem Bildschirm weiter und mischt sich mit anderer Musik (Spotify wird nicht unterbrochen,
         // kein „Player“ auf dem Sperrbildschirm) – dadurch rechnet das Terminal im Hintergrund weiter (Verspätung, Prognose)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers, .allowBluetoothA2DP, .allowAirPlay])   // 1033 Ansagen auch über Bluetooth-/AirPlay-Lautsprecher im Fahrzeug
         try? AVAudioSession.sharedInstance().setActive(true)
         if MODUS == "fas" { WidgetHelfer.shared.registrieren() }
         Einst.registrieren(); Auffrischer.shared.registrieren()   // 976/978   // iPhone-Widget im Hintergrund aktuell halten

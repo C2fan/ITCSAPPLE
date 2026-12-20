@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import BackgroundTasks
 import WidgetKit
+import AVKit
 
 // 956/957/978 Einstellungen – auch unter iPhone-Einstellungen → (App-Name): Adresse, Schriftgröße, Darstellung.
 // Schriftgröße „System“ folgt der iPhone-Textgröße (Einstellungen → Anzeige & Helligkeit → Textgröße), Darstellung „System“ dem Dunkelmodus.
@@ -75,5 +76,16 @@ final class Auffrischer: NSObject, WKNavigationDelegate {
     private func ende(_ ok: Bool) {
         let fertig = { guard let t = self.task else { return }; self.task = nil; self.web?.stopLoading(); self.web = nil; t.setTaskCompleted(success: ok) }
         if Thread.isMainThread { fertig() } else { DispatchQueue.main.async(execute: fertig) }
+    }
+}
+
+// 1033 Ansagen über Bluetooth oder AirPlay: Auswahl des Lautsprechers (z. B. Bus-Lautsprecher per Bluetooth, Apple TV/AirPlay-Box)
+enum Lautsprecher {
+    static func waehlen() {
+        let p = AVRoutePickerView(frame: CGRect(x: 0, y: 0, width: 1, height: 1)); p.prioritizesVideoDevices = false
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        w.addSubview(p)
+        for v in p.subviews { if let b = v as? UIButton { b.sendActions(for: .touchUpInside); break } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { p.removeFromSuperview() }
     }
 }

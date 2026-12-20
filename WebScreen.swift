@@ -75,6 +75,7 @@ struct WebScreen: View {
             .confirmationDialog(bereich.name, isPresented: $menu, titleVisibility: .visible) {
                 if let z = zurueck { Button("◀︎ Zur Übersicht (alle Bereiche)") { z() } }
                 Button("Neu laden") { model.neuLaden() }
+                if MODUS.hasPrefix("t_") || MODUS == "zub" || MODUS == "alle" { Button("🔊 Lautsprecher wählen (Bluetooth/AirPlay)") { Lautsprecher.waehlen() } }   // 1033
                 Button("Zur Startseite des Bereichs") { if let u = URL(string: bereich.url) { model.fehler = nil; model.web?.load(URLRequest(url: u)) } }
                 Button("Adresse ändern …") { adrNeu = model.web?.url?.absoluteString ?? bereich.url; adrDlg = true }
                 Button("In Safari öffnen") { if let u = model.web?.url ?? URL(string: bereich.url) { UIApplication.shared.open(u) } }
@@ -185,10 +186,13 @@ struct WebView: UIViewRepresentable {
                 guard let s = n.object as? String, let u = URL(string: s.hasPrefix("http") ? s : SERVER + s), u.host == URL(string: SERVER)?.host else { return }
                 self?.web?.load(URLRequest(url: u)) }
             lm.delegate = self
-            lm.desiredAccuracy = kCLLocationAccuracyBestForNavigation
             lm.distanceFilter = kCLDistanceFilterNone
             lm.activityType = .automotiveNavigation
             lm.pausesLocationUpdatesAutomatically = false
+            // Akku: höchste Navi-Genauigkeit (GPS + Sensoren) nur am Ladekabel, sonst „Best“ (GPS) – spart spürbar Akku, Genauigkeit bleibt für Busse/Bahnen gleich
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            let genau = { [weak self] in let s = UIDevice.current.batteryState; self?.lm.desiredAccuracy = (s == .charging || s == .full) ? kCLLocationAccuracyBestForNavigation : kCLLocationAccuracyBest }
+            genau(); NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { _ in genau() }
         }
 
         // --- Standort: die Seite ruft navigator.geolocation auf → hier nativ erfüllt (nur einmal fragen)
