@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "Do zdjęć (np. Live-TV, zgłoszenia usterek) i kodów QR.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Aby pozycja pojazdu była zgłaszana także przy zablokowanym ekranie.";
+"NSLocationWhenInUseUsageDescription" = "Terminal kierowcy i aplikacja konduktora potrzebują lokalizacji, aby zgłaszać pozycję pojazdu do centrali.";
+"NSMicrophoneUsageDescription" = "Do łączności radiowej i komunikatów.";
+"NSPhotoLibraryUsageDescription" = "Do przesyłania zdjęć.";
