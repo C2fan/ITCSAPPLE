@@ -55,7 +55,8 @@ jobs:
         run: |
           xcodebuild -version
           mkdir -p Sources WidgetSources
-          find . -name '*.swift' -not -name 'FASWidget.swift' -not -name 'WatchApp.swift' -not -name 'WatchWidget.swift' -not -path './.git/*' -not -path './Sources/*' -not -path './WidgetSources/*' -not -path './WatchSources/*' -exec cp {} Sources/ \;
+          find . -name '*.swift' -not -name 'FASWidget.swift' -not -name 'WatchApp.swift' -not -name 'WatchWidget.swift' -not -name 'Teilen.swift' -not -path './.git/*' -not -path './Sources/*' -not -path './WidgetSources/*' -not -path './WatchSources/*' -not -path './ShareSources/*' -exec cp {} Sources/ \;
+          mkdir -p ShareSources; TS=$(find . -name 'Teilen.swift' -not -path './.git/*' -not -path './ShareSources/*' | head -1); [ -n "$TS" ] && cp "$TS" ShareSources/; cp Sources/Gemeinsam.swift ShareSources/   # 1064 Teilen-Erweiterung (Fahrgastinfo)
           mkdir -p WatchSources WatchWidgetSources; WA=$(find . -name 'WatchApp.swift' -not -path './.git/*' -not -path './WatchSources/*' | head -1); [ -n "$WA" ] && cp "$WA" WatchSources/   # Apple-Watch-Apps
           WW=$(find . -name 'WatchWidget.swift' -not -path './.git/*' -not -path './WatchWidgetSources/*' | head -1); [ -n "$WW" ] && cp "$WW" WatchWidgetSources/   # 947 Zifferblatt
           W=$(find . -name 'FASWidget.swift' -not -path './.git/*' -not -path './WidgetSources/*' | head -1); [ -n "$W" ] && cp "$W" WidgetSources/
@@ -64,7 +65,7 @@ jobs:
           SB=$(find . -type d -name 'Settings.bundle' -not -path './.git/*' -not -path './Sources/*' | head -1); [ -n "$SB" ] && cp -R "$SB" Sources/   # 978 iPhone-Einstellungen
           for L in $(find . -type d -name '*.lproj' -path '*Lokal/*' -not -path './.git/*' -not -path './Sources/*'); do cp -R "$L" Sources/; mkdir -p "WidgetSources/$(basename $L)"; cp "$L/Localizable.strings" "WidgetSources/$(basename $L)/" 2>/dev/null || true; done   # 979 Sprachen
           PV=$(find . -name 'PrivacyInfo.xcprivacy' -not -path './.git/*' -not -path './Sources/*' -not -path './WidgetSources/*' | head -1); cp "$PV" Sources/; cp "$PV" WidgetSources/
-          for f in Info.plist WidgetInfo.plist WatchInfo.plist project.yml asc.py; do
+          for f in Info.plist WidgetInfo.plist WatchInfo.plist ShareInfo.plist project.yml asc.py; do
             P=$(find . -name "$f" -not -path './.git/*' -not -path './Sources/*' -not -path './build/*' | head -1); [ -n "$P" ] && [ "$P" != "./$f" ] && cp "$P" "$f"
           done
           for k in $ALLE; do
@@ -101,7 +102,7 @@ jobs:
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py geraet
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py zertweg
           # Bundle-IDs der gewählten Apps (+ Widgets) bei Apple anlegen, falls sie fehlen
-          IDS=""; for k in $APPS; do for t in "$k" "${k}_widget" "${k}_watch" "${k}_watchwidget"; do i=$(awk -v t="  $t:" '$0==t{f=1} f&&/PRODUCT_BUNDLE_IDENTIFIER/{print $2; exit}' project.yml); [ -n "$i" ] && IDS="$IDS $i"; done; done
+          IDS=""; for k in $APPS; do for t in "$k" "${k}_widget" "${k}_watch" "${k}_watchwidget" "${k}_share"; do i=$(awk -v t="  $t:" '$0==t{f=1} f&&/PRODUCT_BUNDLE_IDENTIFIER/{print $2; exit}' project.yml); [ -n "$i" ] && IDS="$IDS $i"; done; done
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/v/bin/python" asc.py bundles $IDS | tee -a $GITHUB_STEP_SUMMARY || true
       - name: Apple-Zwischenzertifikate installieren
         if: env.MODUS == 'testflight' && env.NICHTS != '1'
