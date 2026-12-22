@@ -3,6 +3,29 @@ import WebKit
 import CoreLocation
 import WidgetKit
 import PassKit
+import AVFoundation
+
+// Terminal wach halten ohne „Jetzt läuft“-Anzeige auf dem Sperrbildschirm: unhörbarer Tiefton (18 Hz, sehr leise) nativ und mit anderer Audio gemischt –
+// ein Audio-Element in der Webansicht würde iOS als Mediensteuerung (oben auf dem Sperrbildschirm) anzeigen
+enum Wach {
+    static var player: AVAudioPlayer?
+    static func an() {
+        if player?.isPlaying == true { return }
+        if player == nil {
+            let rate = 8000, n = rate * 2; var d = Data()
+            func u32(_ v: UInt32) { var x = v.littleEndian; d.append(Data(bytes: &x, count: 4)) }
+            func u16(_ v: UInt16) { var x = v.littleEndian; d.append(Data(bytes: &x, count: 2)) }
+            d.append("RIFF".data(using: .ascii)!); u32(UInt32(36 + n * 2)); d.append("WAVEfmt ".data(using: .ascii)!); u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate * 2)); u16(2); u16(16)
+            d.append("data".data(using: .ascii)!); u32(UInt32(n * 2))
+            for i in 0..<n { var v = Int16(0.003 * 32767 * sin(2 * Double.pi * 18 * Double(i) / Double(rate))).littleEndian; d.append(Data(bytes: &v, count: 2)) }
+            player = try? AVAudioPlayer(data: d); player?.numberOfLoops = -1; player?.volume = 1
+        }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers, .allowBluetoothA2DP, .allowAirPlay])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player?.play()
+    }
+    static func aus() { player?.stop() }
+}
 
 // Ein Bereich als Vollbild-Webansicht: Standort (ohne ständiges Nachfragen), Mikrofon/Kamera für Funk und Fotos,
 // Ansagen ohne Antippen, Bildschirm bleibt an, Dialoge (Bestätigen/Eingabe) wie im Browser.
@@ -212,6 +235,7 @@ struct WebView: UIViewRepresentable {
         if MODUS == "mitglieder" { uc.add(context.coordinator, name: "itcsVerein") }   // 943/965 Vereins-Widget verbinden
         if MODUS.hasPrefix("t_") || MODUS == "alle" { uc.add(context.coordinator, name: "itcsDienst") }   // 938 Dienstplan-Widget verbinden   // 943/965 Vereins-Widget verbinden
         uc.add(context.coordinator, name: "itcsLive")   // 858/859 Live-Aktivität
+        uc.add(context.coordinator, name: "itcsWach")   // Wachhalte-Ton nativ (keine Mediensteuerung auf dem Sperrbildschirm)
         uc.add(context.coordinator, name: "itcsSSO")   // 1096 eine Anmeldung für alle Apps
         if let sj = SSO.js { uc.addUserScript(WKUserScript(source: sj, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         uc.addUserScript(WKUserScript(source: "window.__itcsNative = true; try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch(e) {}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -245,6 +269,7 @@ struct WebView: UIViewRepresentable {
         if MODUS == "fas" { uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsWidget") }
         if MODUS == "leitstelle" { uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsLage") }
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsLive")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsWach"); Wach.aus()
     }
 
     // ------------------------------------------------------------------ Coordinator
@@ -290,6 +315,7 @@ struct WebView: UIViewRepresentable {
             if message.name == "itcsVerein" { if JSONSerialization.isValidJSONObject(message.body), let d = try? JSONSerialization.data(withJSONObject: message.body) { Ablage.setzen(d, "vereinW"); WidgetCenter.shared.reloadAllTimelines() }; return }
             if message.name == "itcsSSO" { if let j = message.body as? [String: Any], let k = j["k"] as? String { SSO.merken(k, j["v"] as? String) }; return }
             if message.name == "itcsLive" { if let j = message.body as? [String: Any] { WatchBruecke.shared.senden(j); if #available(iOS 16.2, *) { LiveAkt.run(j) } }; return }   // + Apple Watch
+            if message.name == "itcsWach" { if let j = message.body as? [String: Any], (j["on"] as? Bool) == true { Wach.an() } else { Wach.aus() }; return }
             if message.name == "itcsBg" {
                 guard let d = message.body as? [String: Any] else { return }
                 if d["off"] != nil { cfg = nil; NatKern.shared.setzen(nil) } else { cfg = d; startGeo(); NatKern.shared.setzen(d["kern"] as? [String: Any]) }   // angemeldet → Ortung dauerhaft an   // 1032 nativer GPS-Kern
