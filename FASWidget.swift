@@ -1,5 +1,10 @@
 import WidgetKit
 import SwiftUI
+
+// Countdown bis zur Zeit – danach läuft er weiter hoch (rot mit „+“), statt bei 0:00 stehen zu bleiben
+func wTimer(_ z: Date) -> Text {
+    z > Date() ? Text(z, style: .timer) : (Text("+") + Text(z, style: .timer)).foregroundColor(Color(red: 1, green: 0.42, blue: 0.42))
+}
 import AppIntents
 import ActivityKit
 
@@ -523,7 +528,7 @@ struct LiveWidget: Widget {
             }
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { WLinie(n: s.linie, col: s.farbe, gross: 14).padding(.leading, 4) }
-                DynamicIslandExpandedRegion(.trailing) { Text(timerInterval: Date()...max(Date(), s.zeit), countsDown: true).font(.system(size: 18, weight: .bold)).monospacedDigit().frame(maxWidth: 80).multilineTextAlignment(.trailing) }
+                DynamicIslandExpandedRegion(.trailing) { wTimer(s.zeit).font(.system(size: 18, weight: .bold)).monospacedDigit().frame(maxWidth: 80).multilineTextAlignment(.trailing) }
                 DynamicIslandExpandedRegion(.center) { Text(s.ziel).font(.system(size: 14, weight: .semibold)).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack { Text((reise ? "Ausstieg: " : "Nächster Halt: ") + s.halt).font(.system(size: 13)).lineLimit(1); Spacer()
@@ -532,7 +537,7 @@ struct LiveWidget: Widget {
             } compactLeading: {
                 Text(s.linie).font(.system(size: 13, weight: .heavy)).foregroundColor(Color(hex: s.farbe))
             } compactTrailing: {
-                Text(timerInterval: Date()...max(Date(), s.zeit), countsDown: true).monospacedDigit().frame(maxWidth: 52)
+                wTimer(s.zeit).monospacedDigit().frame(maxWidth: 52)
             } minimal: {
                 Text(s.linie).font(.system(size: 11, weight: .heavy)).foregroundColor(Color(hex: s.farbe))
             }
@@ -582,7 +587,7 @@ struct LiveSperr: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(wUhr(s.zeit)).font(.system(size: 11)).foregroundColor(.white.opacity(0.6))
-                    Text(timerInterval: Date()...max(Date(), s.zeit), countsDown: true).font(.system(size: 22, weight: .heavy)).monospacedDigit().foregroundColor(.white).multilineTextAlignment(.trailing)
+                    wTimer(s.zeit).font(.system(size: 22, weight: .heavy)).monospacedDigit().foregroundColor(.white).multilineTextAlignment(.trailing)
                 }
             }
             if alt { Text("⚠︎ Nicht mehr aktuell – App öffnen").font(.system(size: 11, weight: .semibold)).foregroundColor(.orange).lineLimit(1) }

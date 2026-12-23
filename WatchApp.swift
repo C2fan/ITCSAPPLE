@@ -3,6 +3,9 @@ import WatchConnectivity
 import WatchKit
 import WidgetKit
 
+// Countdown – nach der Zeit weiter hochzählen (rot mit „+“) statt 0:00
+private func wTimerW(_ z: Date) -> Text { z > Date() ? Text(z, style: .timer) : (Text("+") + Text(z, style: .timer)).foregroundColor(.red) }
+
 // Apple-Watch-App (881 Zub · 953 Reisebegleiter · 962 Lage). Die iPhone-App schickt den aktuellen Stand (wie für die Live-Aktivität)
 // über WatchConnectivity; Aktionen (z. B. Zp 9) schickt die Uhr selbst an den Server – mit den Angaben, die die iPhone-App mitgibt.
 
@@ -84,7 +87,7 @@ struct UhrStand: View {
                     Text(u.t("halt")).font(.system(size: 17, weight: .bold)).lineLimit(2)
                     if let z = u.zeit {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(timerInterval: Date()...max(Date(), z), countsDown: true).font(.system(size: 26, weight: .heavy)).monospacedDigit()
+                            wTimerW(z).font(.system(size: 26, weight: .heavy)).monospacedDigit()
                             Spacer()
                             let dl = (u.d["dl"] as? Int) ?? Int((u.d["dl"] as? Double) ?? 0)
                             Text(dl >= 60 ? "+\(dl / 60)" : "pünktl.").font(.system(size: 13, weight: .bold)).foregroundColor(dl >= 180 ? .red : dl >= 60 ? .orange : .green)

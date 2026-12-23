@@ -42,14 +42,16 @@ enum LiveAkt {
                                                 zp9Tok: ((j["aktion"] as? [String: Any])?["hdr"] as? [String: Any])?["X-ZBToken"] as? String,
                                                 zp9Body: (j["aktion"] as? [String: Any])?["body"] as? String)   // 903
         let art = text(j["art"]).isEmpty ? "reise" : text(j["art"])
-        let inhalt = ActivityContent(state: st, staleDate: art == "zub" ? Date().addingTimeInterval(3 * 60) : st.zeit.addingTimeInterval(20 * 60))   // Zub: ohne App-Nachricht nach 3 Min. „nicht mehr aktuell“
+        let inhalt = ActivityContent(state: st, staleDate: art == "zub" ? Date().addingTimeInterval(3 * 60) : art == "terminal" ? nil : st.zeit.addingTimeInterval(20 * 60))   // Zub: ohne App-Nachricht nach 3 Min. „nicht mehr aktuell“
         if let a = Activity<ITCSLiveAttribute>.activities.first(where: { $0.attributes.art == art }) {
-            Task { await a.update(inhalt) }; if art == "zub" { tokenBeobachten(a) }
+            Task { await a.update(inhalt) }; if art == "zub" || art == "reise" { tokenBeobachten(a) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             // 875 Zub: mit Push-Schlüssel – der Server hält die Anzeige dann aktuell, auch wenn die App zu ist
-            let a = (art == "zub" ? try? Activity.request(attributes: ITCSLiveAttribute(art: art, titel: text(j["titel"])), content: inhalt, pushType: .token) : nil)
+            // Reisebegleiter ebenfalls mit Push-Schlüssel: der Server schickt neue Verspätungen, auch wenn die FAS-App zu ist
+            let mitPush = art == "zub" || art == "reise"
+            let a = (mitPush ? try? Activity.request(attributes: ITCSLiveAttribute(art: art, titel: text(j["titel"])), content: inhalt, pushType: .token) : nil)
                 ?? (try? Activity.request(attributes: ITCSLiveAttribute(art: art, titel: text(j["titel"])), content: inhalt, pushType: nil))
-            if let a, art == "zub" { tokenBeobachten(a) }
+            if let a, mitPush { tokenBeobachten(a) }
         }
     }
 }

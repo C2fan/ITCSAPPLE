@@ -27,6 +27,27 @@ enum Wach {
     static func aus() { player?.stop() }
 }
 
+// Töne und Ansagen des Terminals nativ abspielen (mit anderer Audio gemischt → keine Mediensteuerung auf dem Sperrbildschirm); Ende meldet die Seite weiter
+final class NatTon: NSObject, AVAudioPlayerDelegate {
+    static let shared = NatTon()
+    var spieler: [Int: AVAudioPlayer] = [:]
+    weak var web: WKWebView?
+    func spielen(_ j: [String: Any], web w: WKWebView?) {
+        if (j["op"] as? String) == "stop" { for (_, p) in spieler { p.stop() }; spieler.removeAll(); return }
+        guard let id = (j["id"] as? NSNumber)?.intValue, let b = j["b64"] as? String, let d = Data(base64Encoded: b) else { return }
+        web = w
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers, .allowBluetoothA2DP, .allowAirPlay])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        guard let p = try? AVAudioPlayer(data: d) else { ende(id); return }
+        p.volume = Float((j["vol"] as? NSNumber)?.doubleValue ?? 1); p.delegate = self; spieler[id] = p
+        if !p.play() { spieler[id] = nil; ende(id) }
+    }
+    func ende(_ id: Int) { DispatchQueue.main.async { self.web?.evaluateJavaScript("window.itcsSndEnde && window.itcsSndEnde(\(id))", completionHandler: nil) } }
+    func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
+        guard let id = spieler.first(where: { $0.value === p })?.key else { return }; spieler[id] = nil; ende(id)
+    }
+}
+
 // Ein Bereich als Vollbild-Webansicht: Standort (ohne ständiges Nachfragen), Mikrofon/Kamera für Funk und Fotos,
 // Ansagen ohne Antippen, Bildschirm bleibt an, Dialoge (Bestätigen/Eingabe) wie im Browser.
 
@@ -236,6 +257,7 @@ struct WebView: UIViewRepresentable {
         if MODUS.hasPrefix("t_") || MODUS == "alle" { uc.add(context.coordinator, name: "itcsDienst") }   // 938 Dienstplan-Widget verbinden   // 943/965 Vereins-Widget verbinden
         uc.add(context.coordinator, name: "itcsLive")   // 858/859 Live-Aktivität
         uc.add(context.coordinator, name: "itcsWach")   // Wachhalte-Ton nativ (keine Mediensteuerung auf dem Sperrbildschirm)
+        uc.add(context.coordinator, name: "itcsSnd")   // Töne/Ansagen nativ
         uc.add(context.coordinator, name: "itcsSSO")   // 1096 eine Anmeldung für alle Apps
         if let sj = SSO.js { uc.addUserScript(WKUserScript(source: sj, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         uc.addUserScript(WKUserScript(source: "window.__itcsNative = true; try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch(e) {}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -270,6 +292,7 @@ struct WebView: UIViewRepresentable {
         if MODUS == "leitstelle" { uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsLage") }
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsLive")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsWach"); Wach.aus()
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsSnd")
     }
 
     // ------------------------------------------------------------------ Coordinator
@@ -315,6 +338,7 @@ struct WebView: UIViewRepresentable {
             if message.name == "itcsVerein" { if JSONSerialization.isValidJSONObject(message.body), let d = try? JSONSerialization.data(withJSONObject: message.body) { Ablage.setzen(d, "vereinW"); WidgetCenter.shared.reloadAllTimelines() }; return }
             if message.name == "itcsSSO" { if let j = message.body as? [String: Any], let k = j["k"] as? String { SSO.merken(k, j["v"] as? String) }; return }
             if message.name == "itcsLive" { if let j = message.body as? [String: Any] { WatchBruecke.shared.senden(j); if #available(iOS 16.2, *) { LiveAkt.run(j) } }; return }   // + Apple Watch
+            if message.name == "itcsSnd" { if let j = message.body as? [String: Any] { NatTon.shared.spielen(j, web: web) }; return }
             if message.name == "itcsWach" { if let j = message.body as? [String: Any], (j["on"] as? Bool) == true { Wach.an() } else { Wach.aus() }; return }
             if message.name == "itcsBg" {
                 guard let d = message.body as? [String: Any] else { return }
