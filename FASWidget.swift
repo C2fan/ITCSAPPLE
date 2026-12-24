@@ -189,11 +189,12 @@ func wHaltURL(_ halt: String) -> URL? {
 
 struct WAnsicht: View {
     @Environment(\.widgetFamily) var fam
+    @Environment(\.showsWidgetContainerBackground) var mitHintergrund   // false = StandBy (iPhone quer am Ladekabel)
     let e: WEintrag
     var anzahl: Int { switch fam { case .systemSmall: return 3; case .systemMedium: return 4; case .systemLarge, .systemExtraLarge: return 9; default: return 2 } }
     var body: some View { inhalt.widgetURL(wHaltURL(e.halt)).containerBackground(W_BG, for: .widget) }
     @ViewBuilder var inhalt: some View {
-        if fam == .accessoryRectangular { klein } else if fam == .accessoryInline { zeile } else { gross }
+        if fam == .accessoryRectangular { klein } else if fam == .accessoryInline { zeile } else if fam == .systemSmall && !mitHintergrund { standby } else { gross }
     }
     var gross: some View {
         VStack(alignment: .leading, spacing: fam == .systemSmall ? 5 : 6) {
@@ -231,6 +232,19 @@ struct WAnsicht: View {
                 Spacer(minLength: 0)
                 if let h = e.hinweis { Text(h).font(.system(size: 9)).foregroundColor(.orange).lineLimit(1) }
             }
+        }
+    }
+    // 1287 StandBy: nächste Abfahrt riesig (aus der Ferne lesbar), darunter die beiden folgenden
+    var standby: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(e.halt).font(.system(size: 14, weight: .bold)).foregroundColor(.white.opacity(0.75)).lineLimit(1)
+            if let z = e.zeilen.first {
+                HStack(spacing: 6) { WLinie(n: z.n, col: z.col, gross: 18); Text(z.d).font(.system(size: 14, weight: .semibold)).foregroundColor(.white).lineLimit(1) }
+                Text(wMin(z.zeit, e.date)).font(.system(size: 46, weight: .heavy)).monospacedDigit().foregroundColor(z.live ? wVerspaetung(z.dl) : .white).minimumScaleFactor(0.6).lineLimit(1)
+                ForEach(Array(e.zeilen.dropFirst().prefix(2).enumerated()), id: \.offset) { _, n in
+                    HStack(spacing: 4) { Text(n.n).font(.system(size: 13, weight: .heavy)).foregroundColor(Color(hex: n.col)); Spacer(minLength: 2); Text(wMin(n.zeit, e.date)).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundColor(.white.opacity(0.85)) }
+                }
+            } else { Text(e.hinweis ?? "Keine Abfahrt").font(.system(size: 16)).foregroundColor(.white.opacity(0.8)) }
         }
     }
     var klein: some View {

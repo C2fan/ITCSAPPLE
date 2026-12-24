@@ -4,6 +4,7 @@ import CoreLocation
 import WidgetKit
 import PassKit
 import AVFoundation
+import AVKit
 
 // Terminal wach halten ohne „Jetzt läuft“-Anzeige auf dem Sperrbildschirm: unhörbarer Tiefton (18 Hz, sehr leise) nativ und mit anderer Audio gemischt –
 // ein Audio-Element in der Webansicht würde iOS als Mediensteuerung (oben auf dem Sperrbildschirm) anzeigen
@@ -258,6 +259,7 @@ struct WebView: UIViewRepresentable {
         uc.add(context.coordinator, name: "itcsLive")   // 858/859 Live-Aktivität
         uc.add(context.coordinator, name: "itcsWach")   // Wachhalte-Ton nativ (keine Mediensteuerung auf dem Sperrbildschirm)
         uc.add(context.coordinator, name: "itcsSnd")   // Töne/Ansagen nativ
+        uc.add(context.coordinator, name: "itcsRoute")   // 1311 Lautsprecher (Bluetooth/AirPlay) wählen
         uc.add(context.coordinator, name: "itcsSSO")   // 1096 eine Anmeldung für alle Apps
         if let sj = SSO.js { uc.addUserScript(WKUserScript(source: sj, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         uc.addUserScript(WKUserScript(source: "window.__itcsNative = true; try { if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } } catch(e) {}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -293,6 +295,7 @@ struct WebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsLive")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsWach"); Wach.aus()
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsSnd")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "itcsRoute")
     }
 
     // ------------------------------------------------------------------ Coordinator
@@ -338,6 +341,8 @@ struct WebView: UIViewRepresentable {
             if message.name == "itcsVerein" { if JSONSerialization.isValidJSONObject(message.body), let d = try? JSONSerialization.data(withJSONObject: message.body) { Ablage.setzen(d, "vereinW"); WidgetCenter.shared.reloadAllTimelines() }; return }
             if message.name == "itcsSSO" { if let j = message.body as? [String: Any], let k = j["k"] as? String { SSO.merken(k, j["v"] as? String) }; return }
             if message.name == "itcsLive" { if let j = message.body as? [String: Any] { WatchBruecke.shared.senden(j); if #available(iOS 16.2, *) { LiveAkt.run(j) } }; return }   // + Apple Watch
+            if message.name == "itcsRoute" { DispatchQueue.main.async { let p = AVRoutePickerView(frame: CGRect(x: -100, y: -100, width: 1, height: 1)); (self.web?.window ?? self.web)?.addSubview(p)
+                    if let b = p.subviews.compactMap({ $0 as? UIButton }).first { b.sendActions(for: .touchUpInside) }; DispatchQueue.main.asyncAfter(deadline: .now() + 2) { p.removeFromSuperview() } }; return }
             if message.name == "itcsSnd" { if let j = message.body as? [String: Any] { NatTon.shared.spielen(j, web: web) }; return }
             if message.name == "itcsWach" { if let j = message.body as? [String: Any], (j["on"] as? Bool) == true { Wach.an() } else { Wach.aus() }; return }
             if message.name == "itcsBg" {
